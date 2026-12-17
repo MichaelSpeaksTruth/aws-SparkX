@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ML Response",
+  "type": "object",
+  "required": ["request_id", "results", "warnings"],
+  "properties": {
+    "request_id": {"type": "string"},
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "grams", "confidence", "method", "n_recipes"],
+        "properties": {
+          "id": {"type": "string"},
+          "grams": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "required": ["low", "mid", "high"],
+                "properties": {
+                  "low": {"type": "number", "minimum": 0},
+                  "mid": {"type": "number", "minimum": 0},
+                  "high": {"type": "number", "minimum": 0}
+                }
+              }
+            ]
+          },
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "method": {"enum": ["dish_stats", "family_stats", "llm_retrieval", "unresolved"]},
+          "n_recipes": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  }
+}

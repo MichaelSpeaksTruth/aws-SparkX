@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ML Request",
+  "type": "object",
+  "required": ["request_id", "dish", "anchor", "known_ingredients", "to_quantify", "warnings"],
+  "properties": {
+    "request_id": {"type": "string"},
+    "dish": {
+      "type": "object",
+      "required": ["name", "family", "confidence"],
+      "properties": {
+        "name": {"type": "string"},
+        "family": {"type": "string"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "anchor": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["ingredient", "grams", "source"],
+          "properties": {
+            "ingredient": {"type": "string"},
+            "grams": {"type": "number", "exclusiveMinimum": 0},
+            "source": {"enum": ["stated", "estimated", "null"]}
+          }
+        }
+      ]
+    },
+    "known_ingredients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "grams", "raw_phrase", "timestamp_sec"],
+        "properties": {
+          "name": {"type": "string"},
+          "grams": {"type": "number", "exclusiveMinimum": 0},
+          "raw_phrase": {"type": "string"},
+          "timestamp_sec": {"type": "number"}
+        }
+      }
+    },
+    "to_quantify": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "raw_phrase", "vague_level", "timestamp_sec", "context"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "raw_phrase": {"type": "string"},
+          "vague_level": {"enum": ["low", "mid", "high", "pinch", "handful", "to_taste", "unspecified"]},
+          "timestamp_sec": {"type": "number"},
+          "context": {"type": "string"}
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["order", "timestamp_sec", "text"],
+        "properties": {
+          "order": {"type": "integer", "minimum": 1},
+          "timestamp_sec": {"type": "number"},
+          "text": {"type": "string"},
+          "cue": {"type": "string"}
+        }
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  }
+}

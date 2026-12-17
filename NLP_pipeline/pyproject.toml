@@ -1,0 +1,10 @@
+[project]
+name = "andaaz-se-nlp"
+version = "0.1.0"
+description = "Transcript-to-recipe NLP pipeline"
+requires-python = ">=3.10"
+dependencies = ["jsonschema>=4.20"]
+
+[project.scripts]
+andaaz-se-evaluate = "evaluation.run_evaluation"
+

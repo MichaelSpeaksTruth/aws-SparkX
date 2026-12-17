@@ -1,0 +1,20 @@
+[
+  {
+    "id": "gajar-halwa",
+    "dish_hint": "gajar ka halwa",
+    "transcript": "Ek kilo gajar kaddukas kar lo. Ab thoda sa ghee daalo. Phir doodh daal ke pakne do jab tak gaadha na ho jaaye.",
+    "expected": {"dish": "gajar ka halwa", "known": ["gajar"], "vague": ["ghee", "doodh"]}
+  },
+  {
+    "id": "dal",
+    "dish_hint": "dal",
+    "transcript": "Ek cup dal dhokar. Chutki bhar namak swaad ke hisaab se daalo. Thoda sa ghee tarka ke liye.",
+    "expected": {"dish": "dal", "known": [], "vague": ["namak", "ghee"]}
+  },
+  {
+    "id": "aloo-sabzi",
+    "dish_hint": "aloo sabzi",
+    "transcript": "Paanch aloo barik kaat lo. Bahut sara cheeni nahi daalna. Thoda sa ghee daal kar bhoono.",
+    "expected": {"dish": "aloo sabzi", "known": ["aloo"], "vague": ["cheeni", "ghee"]}
+  }
+]
