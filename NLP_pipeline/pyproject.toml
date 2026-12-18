@@ -5,6 +5,9 @@ description = "Transcript-to-recipe NLP pipeline"
 requires-python = ">=3.10"
 dependencies = ["jsonschema>=4.20"]
 
+[project.optional-dependencies]
+bedrock = ["boto3>=1.34"]
+
 [project.scripts]
 andaaz-se-evaluate = "evaluation.run_evaluation"
 

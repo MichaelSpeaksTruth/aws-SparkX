@@ -9,9 +9,10 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "display", "grams", "cook_said", "confidence", "flag_for_user"],
+        "required": ["name", "occurrence_id", "display", "grams", "cook_said", "confidence", "flag_for_user"],
         "properties": {
           "name": {"type": "string"},
+          "occurrence_id": {"type": "string"},
           "display": {"type": "string"},
           "grams": {
             "oneOf": [

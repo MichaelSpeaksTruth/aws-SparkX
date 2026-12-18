@@ -18,6 +18,25 @@ recipe = build_recipe(request, response)
 
 `build_ml_request()` accepts a transcript string or timestamped sentence objects:
 `{"text": "...", "timestamp_sec": 42.5}`. JSON Schema validation is automatic.
+Every vague item includes its ingredient, raw transcript phrase, ML `vague_word`,
+category, and unique occurrence ID. Repeated additions of the same ingredient
+remain separate, and each prediction is matched back to its own transcript line
+and phrase. The final recipe keeps the transcript's original step lines and
+replaces grounded vague phrases with compact predicted ranges when available.
+
+An optional grounded structured extractor is also available:
+
+```python
+from llm_extractor import bedrock_call_model, build_ml_request_llm
+
+call_model = bedrock_call_model(model_id="your-bedrock-model-id", region="us-east-1")
+request = build_ml_request_llm(transcript, call_model)
+```
+
+It validates model output, preserves transcript-grounded phrases and timestamps,
+and falls back to the regex extractor with a warning if extraction fails. The
+Bedrock adapter imports `boto3` only when used; install it with
+`python3 -m pip install -e ".[bedrock]"`.
 
 ## Setup
 
@@ -41,6 +60,29 @@ Shared ingredient names and the existing fields must not change without agreemen
 with the ML and backend teammates. Canonical names include `gajar`, `ghee`,
 `doodh`, `cheeni`, `namak`, `aloo`, `pyaaz`, `tamatar`, `paneer`, `atta`, and
 `besan`.
+
+The request is occurrence-level: the same ingredient name may appear multiple
+times. Consumers must correlate ML results by each item's unique `id`, not by
+ingredient name. `occurrence_id` links known or vague additions to the matching
+recipe ingredient and transcript span. The ML and backend adapters must support
+these fields before this contract change is used end to end.
+
+### Vague phrases currently recognized
+
+The pipeline currently labels vague wording by level/category. It does not
+define a numeric gram range for these phrases; those values must come from the
+ML response.
+
+| Transcript phrase(s) | Current label / category | Numeric amount or range |
+|---|---|---|
+| `thoda sa`, `thoda`, `zara sa`, `थोड़ा सा`, `थोड़ा`, `ज़रा सा` | low / range | |
+| `andaaz se`, `jitna chahiye`, `theek-thaak`, `अंदाज़ से` | mid / range | |
+| `bahut sara`, `khub`, `zyada`, `बहुत सारा`, `ज़्यादा` | high / range | |
+| `chutki bhar`, `चुटकी भर` | pinch / fixed | |
+| `ek mutthi`, `एक मुट्ठी` | handful / unknown | |
+| `swaad anusaar`, `namak swaad ke hisaab`, `स्वाद अनुसार`, `स्वाद के अनुसार` | to_taste / unknown | |
+| `barik sa`, `gul jaaye` | texture / texture | |
+| No recognized amount phrase | unspecified / unknown | |
 
 ## Mock ML
 
@@ -73,5 +115,10 @@ These are small hand-labelled demo cases, not a production accuracy claim.
 - Plain transcripts without timestamps use `0.0`; timestamped sentence input is
   required for useful cook-along timing.
 - Unit conversion uses the brief's approximate densities.
-- LLM structured extraction and AWS Bedrock/Strands are deployment adapters,
-  not required to run the tested mock pipeline.
+- The request now preserves each ingredient addition separately. The real ML
+  adapter must return one result per `to_quantify` item ID, including when
+  several items have the same ingredient name.
+- The structured extractor requires a configured model caller; its Bedrock
+  adapter is optional, and the regex path remains available without AWS access.
+- Dish-specific ML statistics are limited to the supported dishes and
+  ingredient combinations available in the ML branch.

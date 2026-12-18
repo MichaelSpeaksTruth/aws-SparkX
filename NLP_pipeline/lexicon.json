@@ -11,5 +11,17 @@
   "chutki bhar": "pinch",
   "ek mutthi": "handful",
   "swaad anusaar": "to_taste",
-  "namak swaad ke hisaab": "to_taste"
+  "namak swaad ke hisaab": "to_taste",
+  "थोड़ा सा": "low",
+  "थोड़ा": "low",
+  "ज़रा सा": "low",
+  "चुटकी भर": "pinch",
+  "एक मुट्ठी": "handful",
+  "अंदाज़ से": "mid",
+  "बहुत सारा": "high",
+  "ज़्यादा": "high",
+  "स्वाद अनुसार": "to_taste",
+  "स्वाद के अनुसार": "to_taste",
+  "barik sa": "texture",
+  "gul jaaye": "texture"
 }

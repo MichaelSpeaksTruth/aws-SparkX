@@ -32,12 +32,17 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "grams", "raw_phrase", "timestamp_sec"],
+        "required": ["name", "grams", "raw_phrase", "timestamp_sec", "occurrence_id", "chunk_index", "source_span", "ingredient_span", "source"],
         "properties": {
           "name": {"type": "string"},
           "grams": {"type": "number", "exclusiveMinimum": 0},
           "raw_phrase": {"type": "string"},
-          "timestamp_sec": {"type": "number"}
+          "timestamp_sec": {"type": "number"},
+          "occurrence_id": {"type": "string"},
+          "chunk_index": {"type": "integer", "minimum": 0},
+          "source_span": {"$ref": "#/$defs/span"},
+          "ingredient_span": {"$ref": "#/$defs/span"},
+          "source": {"enum": ["stated", "estimated"]}
         }
       }
     },
@@ -45,14 +50,20 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "name", "raw_phrase", "vague_level", "timestamp_sec", "context"],
+        "required": ["id", "occurrence_id", "name", "raw_phrase", "vague_level", "vague_word", "category", "timestamp_sec", "context", "chunk_index", "source_span", "ingredient_span"],
         "properties": {
           "id": {"type": "string"},
+          "occurrence_id": {"type": "string"},
           "name": {"type": "string"},
           "raw_phrase": {"type": "string"},
-          "vague_level": {"enum": ["low", "mid", "high", "pinch", "handful", "to_taste", "unspecified"]},
+          "vague_level": {"enum": ["low", "mid", "high", "pinch", "handful", "to_taste", "texture", "unspecified"]},
+          "vague_word": {"type": "string"},
+          "category": {"enum": ["range", "fixed", "texture", "unknown"]},
           "timestamp_sec": {"type": "number"},
-          "context": {"type": "string"}
+          "context": {"type": "string"},
+          "chunk_index": {"type": "integer", "minimum": 0},
+          "source_span": {"$ref": "#/$defs/span"},
+          "ingredient_span": {"$ref": "#/$defs/span"}
         }
       }
     },
@@ -60,15 +71,26 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["order", "timestamp_sec", "text"],
+        "required": ["order", "timestamp_sec", "text", "chunk_index"],
         "properties": {
           "order": {"type": "integer", "minimum": 1},
           "timestamp_sec": {"type": "number"},
           "text": {"type": "string"},
-          "cue": {"type": "string"}
+          "cue": {"type": "string"},
+          "chunk_index": {"type": "integer", "minimum": 0}
         }
       }
     },
     "warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "span": {
+      "type": "object",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 1}
+      }
+    }
   }
 }

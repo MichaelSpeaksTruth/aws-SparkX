@@ -28,6 +28,22 @@ INGREDIENT_ALIASES = {
     "khoya": ("khoya", "khoya", "mava", "mawa", "खोया"),
     "elaichi": ("elaichi", "elaichi", "इलायची", "cardamom"),
     "gobhi": ("gobhi", "gobi", "गोभी", "cauliflower"),
+    "butter": ("butter", "मक्खन"),
+    "gud": ("gud", "jaggery", "गुड़"),
+    "kaju": ("kaju", "cashew", "cashews", "काजू"),
+    "badam": ("badam", "almond", "almonds", "बादाम"),
+    "kishmish": ("kishmish", "raisins", "किशमिश"),
+    "chawal": ("chawal", "rice", "चावल"),
+    "sooji": ("sooji", "suji", "semolina", "रवा", "सूजी"),
+    "pista": ("pista", "pistachio", "पिस्ता"),
+    "kesar": ("kesar", "saffron", "केसर"),
+    "dalchini": ("dalchini", "cinnamon", "दालचीनी"),
+    "laung": ("laung", "clove", "cloves", "लौंग"),
+    "cream": ("cream", "मलाई"),
+    "condensed_milk": ("condensed milk",),
+    "milk_powder": ("milk powder",),
+    "nariyal": ("nariyal", "coconut", "नारियल"),
+    "paani": ("paani", "water", "पानी"),
 }
 
 DISH_HINTS = {
@@ -37,6 +53,10 @@ DISH_HINTS = {
     "khichdi": ("khichdi", "khichadi"),
     "pulao": ("pulao", "pulav"),
     "aloo sabzi": ("aloo sabzi", "aloo"),
+    "kheer": ("kheer",),
+    "payasam": ("payasam",),
+    "phirni": ("phirni",),
+    "sooji halwa": ("sooji halwa", "suji halwa"),
 }
 DISH_FAMILIES = {
     "gajar ka halwa": "halwa",
@@ -44,18 +64,53 @@ DISH_FAMILIES = {
     "khichdi": "khichdi",
     "pulao": "rice",
     "aloo sabzi": "sabzi",
+    "kheer": "kheer",
+    "payasam": "payasam",
+    "phirni": "phirni",
+    "sooji halwa": "halwa",
 }
 ANCHOR_INGREDIENTS = {
     "gajar ka halwa": "gajar",
     "halwa": "gajar",
     "aloo sabzi": "aloo",
+    "kheer": "doodh",
+    "payasam": "doodh",
+    "phirni": "doodh",
+    "sooji halwa": "sooji",
 }
+ML_SUPPORTED_DISHES = {"gajar ka halwa", "kheer", "payasam", "phirni", "sooji halwa"}
 
 NUMBER_WORDS = {
     "ek": 1, "one": 1, "do": 2, "two": 2, "teen": 3, "three": 3,
     "chaar": 4, "four": 4, "paanch": 5, "five": 5,
     "chhe": 6, "six": 6, "saat": 7, "seven": 7, "aath": 8, "eight": 8,
     "nau": 9, "nine": 9, "das": 10, "ten": 10,
+    "aadha": 0.5, "half": 0.5, "dedh": 1.5, "dhai": 2.5, "paav": 0.25,
+}
+
+CANONICAL_NAMES = (
+    "gajar", "ghee", "cheeni", "doodh", "khoya", "elaichi", "kaju", "badam",
+    "kishmish", "chawal", "sooji", "gud", "pista", "kesar", "butter", "cream",
+    "dalchini", "laung", "nariyal", "paani", "condensed_milk", "milk_powder",
+)
+
+VAGUE_WORD_ALIASES = {
+    "thoda": "thoda sa",
+    "थोड़ा": "thoda sa",
+    "थोड़ा सा": "thoda sa",
+    "ज़रा सा": "zara sa",
+    "अंदाज़ से": "andaaz se",
+    "बहुत सारा": "bahut sara",
+    "ज़्यादा": "bahut sara",
+    "चुटकी भर": "chutki bhar",
+    "एक मुट्ठी": "ek mutthi",
+    "स्वाद अनुसार": "swaad anusaar",
+    "स्वाद के अनुसार": "swaad anusaar",
+}
+VAGUE_CATEGORIES = {
+    "low": "range", "mid": "range", "high": "range",
+    "pinch": "fixed", "handful": "unknown", "to_taste": "unknown",
+    "texture": "texture", "unspecified": "unknown",
 }
 def _number_value(token: str) -> float | None:
     token = token.lower()
@@ -101,6 +156,10 @@ def normalize_transcript(text: str) -> str:
         ("आठ", "aath"),
         ("नौ", "nau"),
         ("दस", "das"),
+        ("आधा", "aadha"),
+        ("डेढ़", "dedh"),
+        ("ढाई", "dhai"),
+        ("पाव", "paav"),
         ("किलो", "kilo"),
         ("ग्राम", "gram"),
         ("चम्मच", "chammach"),
@@ -116,9 +175,25 @@ def normalize_transcript(text: str) -> str:
         ("टमाटर", "tamatar"),
         ("पनीर", "paneer"),
         ("नमक", "namak"),
+        ("दाल", "dal"),
         ("खोया", "khoya"),
         ("इलायची", "elaichi"),
         ("गोभी", "gobhi"),
+        ("मक्खन", "butter"),
+        ("गुड़", "gud"),
+        ("काजू", "kaju"),
+        ("बादाम", "badam"),
+        ("किशमिश", "kishmish"),
+        ("चावल", "chawal"),
+        ("सूजी", "sooji"),
+        ("रवा", "sooji"),
+        ("पिस्ता", "pista"),
+        ("केसर", "kesar"),
+        ("दालचीनी", "dalchini"),
+        ("लौंग", "laung"),
+        ("नारियल", "nariyal"),
+        ("पानी", "paani"),
+        ("मलाई", "cream"),
         ("डालो", "daalo"),
         ("डालकर", "dal kar"),
         ("डाल", "dal"),
@@ -129,6 +204,7 @@ def normalize_transcript(text: str) -> str:
         ("kadu kas", "kaddukas"),
         ("kaddu kas", "kaddukas"),
         ("doodh", "doodh"),
+        ("daal", "dal"),
         ("pyaaz", "pyaaz"),
     )
     normalized = unicodedata.normalize("NFC", text).lower()
@@ -146,14 +222,14 @@ def _sentence_chunks(transcript) -> list[tuple[str, float, str]]:
         chunks = []
         for item in transcript:
             if isinstance(item, dict):
-                raw = str(item.get("text", ""))
+                raw = unicodedata.normalize("NFC", str(item.get("text", "")))
                 chunks.append((normalize_transcript(raw), float(item.get("timestamp_sec", item.get("timestamp", 0))), raw))
             else:
-                raw = str(item)
+                raw = unicodedata.normalize("NFC", str(item))
                 chunks.append((normalize_transcript(raw), 0.0, raw))
         return [c for c in chunks if c[0]]
 
-    text = str(transcript)
+    text = unicodedata.normalize("NFC", str(transcript))
     parts = [part.strip() for part in re.split(r"(?<=[.!?।])\s+|[;।]", text) if part.strip()]
     if not parts:
         return []
@@ -167,17 +243,20 @@ def identify_dish(transcript: str, dish_hint: str | None = None) -> dict:
         return {"name": name, "family": family, "confidence": 1.0}
 
     text = normalize_transcript(str(transcript)).lower()
-    if re.search(r"\bgajar\b", text):
-        return {"name": "gajar ka halwa", "family": "halwa", "confidence": 0.93}
     if re.search(r"\bgajar\b.*\bhalwa\b|\bhalwa\b.*\bgajar\b", text):
         return {"name": "gajar ka halwa", "family": "halwa", "confidence": 0.93}
+    if re.search(r"\bgajar\b", text) and not re.search(r"\b(?:matar|sabzi)\b", text):
+        return {"name": "gajar ka halwa", "family": "halwa", "confidence": 0.75}
     if re.search(r"\baloo\b.*\bsabzi\b|\bsabzi\b.*\baloo\b", text):
         return {"name": "aloo sabzi", "family": "sabzi", "confidence": 0.93}
-    for name in ("khichdi", "pulao", "dal"):
+    for name in ("kheer", "payasam", "phirni", "sooji halwa", "khichdi", "pulao", "dal"):
         hints = DISH_HINTS[name]
         if any(re.search(_whole_word_pattern(hint), text) for hint in hints):
-            if name == "dal" and re.search(r"\bdal\s+(do|ke|kar|lo)\b", text):
-                continue
+            if name == "dal":
+                if re.search(r"\b(?:dal|daal)\s+(?:do|ke|kar|lo|dalo|daalo)\b", text):
+                    continue
+                if re.search(r"\b(?:daal|dalo|daalo)\s+(?:do|ke|kar)\b", text):
+                    continue
             return {"name": name, "family": DISH_FAMILIES.get(name, "other"), "confidence": 0.93}
 
     if re.search(r"\bhalwa\b", text):
@@ -192,44 +271,72 @@ def _whole_word_pattern(alias: str) -> str:
 
 
 def _find_ingredients(sentence: str) -> list[str]:
-    found = []
+    return list(dict.fromkeys(name for name, _ in _ingredient_occurrences(sentence)))
+
+
+def _ingredient_occurrences(sentence: str) -> list[tuple[str, re.Match]]:
+    candidates = []
     for canonical, aliases in INGREDIENT_ALIASES.items():
-        if any(re.search(_whole_word_pattern(alias), sentence.lower()) for alias in aliases):
-            found.append(canonical)
-    return found
+        for alias in aliases:
+            candidates.extend(
+                (canonical, match)
+                for match in re.finditer(_whole_word_pattern(alias), sentence, re.IGNORECASE)
+            )
+    candidates.sort(key=lambda item: (-(item[1].end() - item[1].start()), item[1].start()))
+    selected = []
+    for canonical, match in candidates:
+        if any(
+            match.start() < other.end() and match.end() > other.start()
+            for _, other in selected
+        ):
+            continue
+        selected.append((canonical, match))
+    return sorted(selected, key=lambda item: item[1].start())
 
 
-def _vague_level_for_ingredient(sentence: str, ingredient: str) -> str:
-    matches = []
-    for phrase, level in LEXICON.items():
-        for match in re.finditer(re.escape(phrase), sentence):
-            matches.append((match.start(), level))
-    canonical_aliases = INGREDIENT_ALIASES.get(ingredient, (ingredient,))
-    ingredient_positions = [
-        match.start()
-        for alias in canonical_aliases
-        for match in re.finditer(_whole_word_pattern(alias), sentence)
-    ]
-    if matches and ingredient_positions:
-        nearest = min(matches, key=lambda match: abs(match[0] - ingredient_positions[0]))
-        if abs(nearest[0] - ingredient_positions[0]) <= 25:
-            return nearest[1]
-    if re.search(r"\b(namak)\b", sentence) and re.search(r"\b(swaad|taste)\b", sentence):
-        return "to_taste"
-    return "unspecified"
-
-
-def _grams_for_quantity(sentence: str, ingredient: str) -> tuple[float | None, str | None]:
-    text = sentence.lower()
+def _vague_term_for_ingredient(
+    sentence: str,
+    ingredient: str,
+    ingredient_position: int | None = None,
+) -> tuple[str, str]:
     ingredient_matches = [
-        match
-        for alias in INGREDIENT_ALIASES.get(ingredient, (ingredient,))
-        for match in re.finditer(_whole_word_pattern(alias), text)
+        match for name, match in _ingredient_occurrences(sentence) if name == ingredient
     ]
     if not ingredient_matches:
+        return "unspecified", "unspecified"
+    if ingredient_position is None:
+        ingredient_position = ingredient_matches[0].start()
+
+    all_ingredients = [(match.start(), canonical) for canonical, match in _ingredient_occurrences(sentence)]
+    candidates = []
+    for phrase, level in LEXICON.items():
+        for match in re.finditer(re.escape(phrase), sentence):
+            distance = abs(match.start() - ingredient_position)
+            nearest_ingredient = min(
+                all_ingredients,
+                key=lambda ingredient_match: abs(ingredient_match[0] - match.start()),
+                default=(-1, None),
+            )
+            if distance <= 35 and nearest_ingredient == (ingredient_position, ingredient):
+                term = VAGUE_WORD_ALIASES.get(phrase, phrase)
+                candidates.append((distance, term, level))
+    if not candidates:
+        return "unspecified", "unspecified"
+    _, term, level = min(candidates, key=lambda candidate: candidate[0])
+    return term, level
+
+
+def _grams_for_quantity(
+    sentence: str,
+    ingredient: str,
+    ingredient_position: int | None = None,
+) -> tuple[float | None, str | None]:
+    text = sentence.lower()
+    ingredient_matches = [match for name, match in _ingredient_occurrences(text) if name == ingredient]
+    if not ingredient_matches:
         return None, None
-    ingredient_match = min(ingredient_matches, key=lambda match: match.start())
-    ingredient_position = ingredient_match.start()
+    if ingredient_position is None:
+        ingredient_position = ingredient_matches[0].start()
 
     spoon_matches = list(re.finditer(
         r"\b(?:do|ek|teen|chaar|paanch|two|three|four|five|\d+(?:\.\d+)?)\s*(?:chammach|चम्मच|spoon)\b",
@@ -238,22 +345,23 @@ def _grams_for_quantity(sentence: str, ingredient: str) -> tuple[float | None, s
     for match in spoon_matches:
         owner = None
         owner_distance = None
+        owner_position = None
         direct_owner = None
-        for canonical in _find_ingredients(text):
-            for alias in INGREDIENT_ALIASES.get(canonical, (canonical,)):
-                alias_match = re.search(_whole_word_pattern(alias), text)
-                if not alias_match:
-                    continue
-                gap = text[match.end():alias_match.start()]
-                if gap in ("", " "):
-                    direct_owner = canonical
-                distance = abs(match.start() - alias_match.start())
-                if owner_distance is None or distance < owner_distance:
-                    owner_distance = distance
-                    owner = canonical
+        direct_owner_position = None
+        for canonical, alias_match in _ingredient_occurrences(text):
+            gap = text[match.end():alias_match.start()]
+            if gap in ("", " "):
+                direct_owner = canonical
+                direct_owner_position = alias_match.start()
+            distance = abs(match.start() - alias_match.start())
+            if owner_distance is None or distance < owner_distance:
+                owner_distance = distance
+                owner = canonical
+                owner_position = alias_match.start()
         if direct_owner:
             owner = direct_owner
-        if owner == ingredient:
+            owner_position = direct_owner_position
+        if owner == ingredient and owner_position == ingredient_position:
             return None, None
 
     number = r"(?:ek|do|teen|chaar|paanch|chhe|saat|aath|nau|das|one|two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)"
@@ -267,10 +375,20 @@ def _grams_for_quantity(sentence: str, ingredient: str) -> tuple[float | None, s
         (rf"\b(number)\s*(?:glass)\b".replace("number", number), "glass"),
     )
     unit_matches = []
+    all_occurrences = _ingredient_occurrences(text)
     for pattern, unit in patterns:
         for match in re.finditer(pattern, text):
             distance = abs(ingredient_position - match.start())
-            if distance <= 12:
+            nearest_occurrence = min(
+                all_occurrences,
+                key=lambda occurrence: abs(occurrence[1].start() - match.start()),
+                default=(None, None),
+            )
+            if (
+                distance <= 12
+                and nearest_occurrence[0] == ingredient
+                and nearest_occurrence[1].start() == ingredient_position
+            ):
                 unit_matches.append((distance, match, unit))
     if unit_matches:
         _, match, unit = min(unit_matches, key=lambda item: item[0])
@@ -304,8 +422,12 @@ def _grams_for_quantity(sentence: str, ingredient: str) -> tuple[float | None, s
             return value * PIECE_GRAMS.get(ingredient, 100.0), match.group(0)
 
     for fraction in ("aadha", "half", "1/2", "dedh", "dhai", "paav"):
-        match = re.search(rf"\b{fraction}\s*(?:kilo|kg)\b", text)
-        if match and abs(match.start() - ingredient_position) <= 35:
+        fraction_matches = [
+            match for match in re.finditer(rf"\b{fraction}\s*(?:kilo|kg)\b", text)
+            if abs(match.start() - ingredient_position) <= 35
+        ]
+        if fraction_matches:
+            match = min(fraction_matches, key=lambda item: abs(item.start() - ingredient_position))
             grams = {"aadha": 500, "half": 500, "1/2": 500, "dedh": 1500, "dhai": 2500, "paav": 250}[fraction]
             return grams, match.group(0)
     return None, None
@@ -323,48 +445,106 @@ def _has_vague_quantity(sentence: str) -> bool:
     return False
 
 
-def _raw_vague_phrase(sentence: str, ingredient: str) -> str:
+def _raw_vague_phrase_details(
+    sentence: str,
+    ingredient: str,
+    occurrence_index: int = 0,
+) -> tuple[str, dict[str, int], dict[str, int]]:
+    sentence = unicodedata.normalize("NFC", sentence)
     sentence_lower = sentence.lower()
-    canonical_aliases = INGREDIENT_ALIASES.get(ingredient, (ingredient,))
     ingredient_matches = [
-        match
-        for alias in canonical_aliases
-        for match in re.finditer(_whole_word_pattern(alias), sentence_lower)
+        match for name, match in _ingredient_occurrences(sentence_lower) if name == ingredient
     ]
     if not ingredient_matches:
-        return ingredient
+        return ingredient, {"start": 0, "end": len(ingredient)}, {"start": 0, "end": len(ingredient)}
 
-    ingredient_match = ingredient_matches[0]
+    ingredient_match = ingredient_matches[min(occurrence_index, len(ingredient_matches) - 1)]
+    all_ingredients = [
+        (match.start(), canonical)
+        for canonical, match in _ingredient_occurrences(sentence_lower)
+    ]
     phrase_matches = [
         match
         for phrase in LEXICON
         for match in re.finditer(re.escape(phrase), sentence_lower)
-        if abs(match.start() - ingredient_match.start()) <= 30
+        if abs(match.start() - ingredient_match.start()) <= 35
+        and min(
+            all_ingredients,
+            key=lambda item: abs(item[0] - match.start()),
+            default=(-1, None),
+        ) == (ingredient_match.start(), ingredient)
     ]
     if phrase_matches:
         nearest = min(phrase_matches, key=lambda match: abs(match.start() - ingredient_match.start()))
-        window_end = min(len(sentence), ingredient_match.end())
-        return sentence[max(nearest.start(), 0):window_end].strip(" ,.")
-    devanagari_prefixes = re.finditer(
-        r"(थोड़ा\s+सा|थोड़ा|बहुत\s+सारा|चुटकी\s+भर|एक\s+मुट्ठी|अंदाज़\s+से)",
-        sentence,
+        start = min(nearest.start(), ingredient_match.start())
+        end = max(nearest.end(), ingredient_match.end())
+        while start < end and sentence[start].isspace():
+            start += 1
+        while end > start and sentence[end - 1] in " ,.":
+            end -= 1
+    else:
+        start, end = ingredient_match.start(), ingredient_match.end()
+    return (
+        sentence[start:end],
+        {"start": start, "end": end},
+        {"start": ingredient_match.start(), "end": ingredient_match.end()},
     )
-    prefix_matches = [
-        match for match in devanagari_prefixes
-        if abs(match.start() - ingredient_match.start()) <= 30
-    ]
-    if prefix_matches:
-        nearest = min(prefix_matches, key=lambda match: abs(match.start() - ingredient_match.start()))
-        return sentence[nearest.start():min(len(sentence), ingredient_match.end())].strip(" ,.")
-    window_start = max(0, ingredient_match.start() - 12)
-    window_end = min(len(sentence), ingredient_match.end() + 12)
-    return sentence[window_start:window_end].strip(" ,.") or ingredient
+
+
+def _raw_vague_phrase(sentence: str, ingredient: str) -> str:
+    return _raw_vague_phrase_details(sentence, ingredient)[0]
+
+
+def _raw_quantity_ingredient_details(
+    sentence: str,
+    ingredient: str,
+    occurrence_index: int = 0,
+) -> tuple[str, dict[str, int], dict[str, int]]:
+    sentence = unicodedata.normalize("NFC", sentence)
+    matches = [match for name, match in _ingredient_occurrences(sentence) if name == ingredient]
+    if not matches:
+        return ingredient, {"start": 0, "end": len(ingredient)}, {"start": 0, "end": len(ingredient)}
+    match = matches[min(occurrence_index, len(matches) - 1)]
+    number = r"(?:ek|एक|do|दो|teen|तीन|chaar|चार|paanch|पाँच|chhe|छह|saat|सात|aath|आठ|nau|नौ|das|दस|one|two|three|four|five|six|seven|eight|nine|ten|aadha|आधा|dedh|डेढ़|dhai|ढाई|paav|पाव|half|\d+(?:\.\d+)?)"
+    units = r"(?:kilo|किलो|kg|gram|grams|gm|g|ग्राम|cup|cups|कप|tbsp|tsp|katori|कटोरी|glass|ml|l|piece|pieces|chammach|चम्मच|spoon)"
+    prefix = list(re.finditer(rf"\b{number}(?:\s+{units})?\s*$", sentence[:match.start()], re.IGNORECASE))
+    suffix = re.match(rf"\s*{number}(?:\s+{units})?", sentence[match.end():], re.IGNORECASE)
+    starts = [match.start()]
+    ends = [match.end()]
+    if prefix:
+        starts.append(prefix[-1].start())
+    if suffix:
+        ends.append(match.end() + suffix.end())
+    start, end = min(starts), max(ends)
+    while start < end and sentence[start].isspace():
+        start += 1
+    while end > start and sentence[end - 1] in " ,.":
+        end -= 1
+    return (
+        sentence[start:end],
+        {"start": start, "end": end},
+        {"start": match.start(), "end": match.end()},
+    )
+
+
+def _raw_quantity_ingredient_phrase(sentence: str, ingredient: str) -> str:
+    return _raw_quantity_ingredient_details(sentence, ingredient)[0]
+
+
+def _is_count_quantity(raw_phrase: str, ingredient: str) -> bool:
+    normalized = normalize_transcript(raw_phrase)
+    aliases = "|".join(
+        re.escape(normalize_transcript(alias))
+        for alias in INGREDIENT_ALIASES.get(ingredient, (ingredient,))
+    )
+    number = "|".join(re.escape(word) for word in NUMBER_WORDS)
+    return bool(re.search(rf"\b(?:{number}|\d+)\s+(?:{aliases})\b", normalized))
 
 
 def _extract_steps(chunks: list[tuple[str, float, str]]) -> list[dict]:
     steps = []
     ignored = {"aur", "theek", "haan", "yes", "ok"}
-    for normalized, timestamp, original in chunks:
+    for chunk_index, (normalized, timestamp, original) in enumerate(chunks):
         words = re.findall(r"[^\s]+", original)
         if not original or len(words) < 2 or normalized in ignored:
             continue
@@ -372,6 +552,7 @@ def _extract_steps(chunks: list[tuple[str, float, str]]) -> list[dict]:
         cue = cue_match.group(1).strip() if cue_match else ""
         steps.append({
             "order": len(steps) + 1,
+            "chunk_index": chunk_index,
             "timestamp_sec": timestamp,
             "text": original,
             "cue": cue,
@@ -394,72 +575,107 @@ def build_ml_request(transcript, dish_hint: str | None = None) -> dict:
     warnings = []
     if dish["confidence"] < 0.7:
         warnings.append("Low dish confidence; best supported dish guess is returned.")
+    if dish["name"] not in ML_SUPPORTED_DISHES:
+        warnings.append(f"No dish-specific ML statistics are listed for '{dish['name']}'.")
 
     known = []
     to_quantify = []
     anchor = None
-    for text, timestamp, original in chunks:
-        for ingredient in _find_ingredients(text):
-            grams, raw_phrase = _grams_for_quantity(text, ingredient)
+    occurrence_number = 0
+    for chunk_index, (text, timestamp, original) in enumerate(chunks):
+        ingredient_occurrences = _ingredient_occurrences(text)
+        occurrence_indexes = {}
+        for ingredient, match in ingredient_occurrences:
+            occurrence_index = occurrence_indexes.get(ingredient, 0)
+            occurrence_indexes[ingredient] = occurrence_index + 1
+            occurrence_number += 1
+            occurrence_id = f"a{occurrence_number}"
+            grams, _ = _grams_for_quantity(text, ingredient, match.start())
+            demoted_quantity = False
             if grams is not None:
+                raw_phrase, source_span, ingredient_span = _raw_quantity_ingredient_details(
+                    original, ingredient, occurrence_index
+                )
                 anchor_name = ANCHOR_INGREDIENTS.get(dish["name"])
                 implausible = not MIN_GRAMS <= grams <= MAX_GRAMS
-                implausible_anchor = ingredient == anchor_name and grams < ANCHOR_MIN_GRAMS
-                if implausible or implausible_anchor:
+                if implausible:
                     warnings.append(
                         f"{ingredient}: {grams:g} g from '{raw_phrase}' is implausible; "
                         "sent to the ML step as vague."
                     )
                     grams = None
-                    raw_phrase = None
+                    demoted_quantity = True
             if grams is not None:
                 item = {
                     "name": ingredient,
                     "grams": grams,
                     "raw_phrase": raw_phrase or ingredient,
                     "timestamp_sec": timestamp,
+                    "occurrence_id": occurrence_id,
+                    "chunk_index": chunk_index,
+                    "source_span": source_span,
+                    "ingredient_span": ingredient_span,
+                    "source": "estimated" if _is_count_quantity(raw_phrase, ingredient) else "stated",
                 }
-                if not any(k["name"] == ingredient for k in known):
-                    known.append(item)
-            elif _has_vague_quantity(text):
-                if any(k["name"] == ingredient for k in known):
-                    continue
-                level = _vague_level_for_ingredient(text, ingredient)
-                existing = next((item for item in to_quantify if item["name"] == ingredient), None)
-                if existing:
-                    priority = {"unspecified": 0, "mid": 1, "low": 2, "pinch": 2, "handful": 2, "to_taste": 3, "high": 2}
-                    if priority.get(level, 0) > priority.get(existing["vague_level"], 0):
-                        existing["vague_level"] = level
-                        existing["raw_phrase"] = _raw_vague_phrase(original, ingredient)
-                        existing["context"] = text
-                else:
-                    to_quantify.append({
-                        "id": f"q{len(to_quantify) + 1}",
-                        "name": ingredient,
-                        "raw_phrase": _raw_vague_phrase(original, ingredient),
-                        "vague_level": level,
-                        "timestamp_sec": timestamp,
-                        "context": text,
-                    })
+                known.append(item)
+            elif demoted_quantity or _has_vague_quantity(text):
+                vague_word, level = _vague_term_for_ingredient(text, ingredient, match.start())
+                category = VAGUE_CATEGORIES.get(level, "unknown")
+                raw_phrase, source_span, ingredient_span = _raw_vague_phrase_details(
+                    original, ingredient, occurrence_index
+                )
+                to_quantify.append({
+                    "id": f"q{len(to_quantify) + 1}",
+                    "occurrence_id": occurrence_id,
+                    "name": ingredient,
+                    "raw_phrase": raw_phrase,
+                    "vague_level": level,
+                    "vague_word": vague_word,
+                    "category": category,
+                    "timestamp_sec": timestamp,
+                    "context": text,
+                    "chunk_index": chunk_index,
+                    "source_span": source_span,
+                    "ingredient_span": ingredient_span,
+                })
 
     main_ingredient = ANCHOR_INGREDIENTS.get(dish["name"])
+    anchor_items = [item for item in known if item["name"] == main_ingredient]
+    if anchor_items and sum(item["grams"] for item in anchor_items) < ANCHOR_MIN_GRAMS:
+        for item in anchor_items:
+            known.remove(item)
+            to_quantify.append({
+                "id": f"q{len(to_quantify) + 1}",
+                "occurrence_id": item["occurrence_id"],
+                "name": item["name"],
+                "raw_phrase": item["raw_phrase"],
+                "vague_level": "unspecified",
+                "vague_word": "unspecified",
+                "category": "unknown",
+                "timestamp_sec": item["timestamp_sec"],
+                "context": chunks[item["chunk_index"]][0],
+                "chunk_index": item["chunk_index"],
+                "source_span": item["source_span"],
+                "ingredient_span": item["ingredient_span"],
+            })
+        warnings.append(
+            f"{main_ingredient}: total stated anchor amount is implausible below "
+            f"{ANCHOR_MIN_GRAMS:g} g; "
+            "sent to the ML step as vague."
+        )
+
     if main_ingredient:
-        anchor_item = next((item for item in known if item["name"] == main_ingredient), None)
-        if anchor_item:
-            source = "stated"
-            count_aliases = "|".join(
-                re.escape(alias)
-                for alias in INGREDIENT_ALIASES.get(main_ingredient, (main_ingredient,))
-            )
-            count_match = re.search(
-                rf"\b(ek|do|teen|chaar|paanch|chhe|saat|aath|nau|das|\d+)\s+(?:{count_aliases})\b",
-                " ".join(t for t, _, _ in chunks),
-            )
-            if count_match and not re.search(r"\bdal\s+do\s+", " ".join(t for t, _, _ in chunks)):
-                source = "estimated"
-            anchor = {"ingredient": main_ingredient, "grams": anchor_item["grams"], "source": source}
-            if anchor_item["grams"] < 100 or anchor_item["grams"] > 20000:
+        anchor_items = [item for item in known if item["name"] == main_ingredient]
+        vague_anchor_items = [item for item in to_quantify if item["name"] == main_ingredient]
+        if anchor_items and not vague_anchor_items:
+            grams = sum(item["grams"] for item in anchor_items)
+            source = "estimated" if any(item["source"] == "estimated" for item in anchor_items) else "stated"
+            if ANCHOR_MIN_GRAMS <= grams <= MAX_GRAMS:
+                anchor = {"ingredient": main_ingredient, "grams": grams, "source": source}
+            else:
                 warnings.append("Anchor quantity is outside the expected 100 g to 20 kg range; verify it.")
+        elif vague_anchor_items:
+            warnings.append("Anchor quantity is incomplete because one or more anchor additions are vague.")
 
     if anchor is None:
         warnings.append("No usable stated or estimated anchor quantity found.")
@@ -484,21 +700,107 @@ def _format_number(value: float) -> str:
     return str(int(rounded)) if abs(value - rounded) < 0.05 else f"{value:.1f}"
 
 
-def fill_step_text(text: str, ingredients: list[dict]) -> str:
+_WORD_BOUNDARY = r"[\w\u0900-\u097F]"
+
+
+def _compact_display(display: str) -> str:
+    return re.sub(r"\s+to\s+", "-", re.sub(r"^about\s+", "", display.strip()))
+
+
+def fill_line(
+    text: str,
+    ingredients: list[dict],
+    compact: bool = True,
+    replace_names: set[str] | None = None,
+    chunk_index: int | None = None,
+) -> tuple[str, list[dict]]:
     text = unicodedata.normalize("NFC", text)
+    if replace_names is None:
+        replace_names = {
+            item["name"] for item in ingredients
+            if item.get("confidence", 1.0) < 1.0
+        }
+    matches = []
     for item in ingredients:
-        phrase = unicodedata.normalize("NFC", item.get("cook_said") or "")
-        display = item.get("display", "")
-        if not phrase or item.get("confidence", 1.0) >= 1.0 or display == "amount unresolved":
+        phrase = unicodedata.normalize("NFC", item.get("cook_said") or "").strip()
+        source_span = item.get("source_span")
+        ingredient_span = item.get("ingredient_span")
+        if (
+            source_span
+            and chunk_index is not None
+            and item.get("chunk_index") == chunk_index
+            and 0 <= source_span.get("start", -1) < source_span.get("end", -1) <= len(text)
+        ):
+            start, end = source_span["start"], source_span["end"]
+            if (
+                phrase
+                and re.fullmatch(
+                    rf"(?<!{_WORD_BOUNDARY}){re.escape(phrase)}(?!{_WORD_BOUNDARY})",
+                    text[start:end],
+                    re.IGNORECASE,
+                )
+            ):
+                matches.append((start, end, item, ingredient_span, False))
+                continue
+        if (
+            not phrase
+            or item["name"] not in replace_names
+            or item.get("display") == "amount unresolved"
+        ):
             continue
-        pattern = re.compile(re.escape(phrase), re.IGNORECASE)
-        if pattern.search(text):
-            text = pattern.sub(
-                lambda _match: f"{display} {item['name']} (cook said '{phrase}')",
-                text,
-                count=1,
-            )
-    return text
+        match = re.search(
+            rf"(?<!{_WORD_BOUNDARY}){re.escape(phrase)}(?!{_WORD_BOUNDARY})",
+            text,
+            re.IGNORECASE,
+        )
+        if match:
+            matches.append((match.start(), match.end(), item, None, False))
+
+    accepted = []
+
+    def is_available(start: int, end: int) -> bool:
+        return all(end <= other_start or start >= other_end for other_start, other_end, *_ in accepted)
+
+    for start, end, item, ingredient_span, _ in sorted(matches, key=lambda match: match[1] - match[0]):
+        if is_available(start, end):
+            accepted.append((start, end, item, ingredient_span, False))
+            continue
+        words = list(re.finditer(rf"{_WORD_BOUNDARY}+", text[start:end]))
+        if words:
+            word_start = start + words[-1].start()
+            word_end = start + words[-1].end()
+            if is_available(word_start, word_end):
+                accepted.append((word_start, word_end, item, None, True))
+
+    replacements = []
+    for start, end, item, ingredient_span, shared_phrase in sorted(accepted, key=lambda match: match[0], reverse=True):
+        if item.get("display") == "amount unresolved":
+            continue
+        display = item["display"]
+        amount = _compact_display(display) if compact else display
+        if ingredient_span and start <= ingredient_span.get("start", -1) < ingredient_span.get("end", -1) <= end:
+            ingredient_label = text[ingredient_span["start"]:ingredient_span["end"]]
+        else:
+            ingredient_label = text[start:end] if shared_phrase else item["name"]
+        text = f"{text[:start]}{amount} {ingredient_label}{text[end:]}"
+        replacements.append({
+            "ingredient": item["name"],
+            "occurrence_id": item.get("occurrence_id"),
+            "cook_said": item["cook_said"],
+            "display": amount,
+            "confidence": item["confidence"],
+            "flag_for_user": item["flag_for_user"],
+        })
+    return text, replacements[::-1]
+
+
+def fill_step_text(
+    text: str,
+    ingredients: list[dict],
+    replace_names: set[str] | None = None,
+    chunk_index: int | None = None,
+) -> str:
+    return fill_line(text, ingredients, replace_names=replace_names, chunk_index=chunk_index)[0]
 
 
 def _grams_to_display(name: str, grams_low: float, grams_high: float, grams_mid: float | None = None) -> str:
@@ -539,18 +841,21 @@ def build_recipe(ml_request: dict, ml_response: dict) -> dict:
 
     results = {item["id"]: item for item in ml_response["results"]}
     ingredients = []
+    render_ingredients = []
     notes = []
 
     for known in ml_request["known_ingredients"]:
         grams = float(known["grams"])
-        ingredients.append({
+        ingredient = {
             "name": known["name"],
+            "occurrence_id": known["occurrence_id"],
             "display": f"{_format_number(grams)} g" if grams < 1000 else f"{_format_number(grams / 1000)} kg",
             "grams": {"low": grams, "mid": grams, "high": grams},
             "cook_said": known["raw_phrase"],
             "confidence": 1.0,
             "flag_for_user": False,
-        })
+        }
+        ingredients.append(ingredient)
 
     for item in ml_request["to_quantify"]:
         result = results.get(item["id"])
@@ -576,20 +881,38 @@ def build_recipe(ml_request: dict, ml_response: dict) -> dict:
                     float(grams["high"]),
                     float(grams["mid"]),
                 )
-        ingredients.append({
+        ingredient = {
             "name": item["name"],
+            "occurrence_id": item["occurrence_id"],
             "display": display,
             "grams": grams,
             "cook_said": item["raw_phrase"],
             "confidence": confidence,
             "flag_for_user": flag,
+        }
+        ingredients.append(ingredient)
+        render_ingredients.append({
+            **ingredient,
+            "chunk_index": item.get("chunk_index"),
+            "source_span": item.get("source_span"),
+            "ingredient_span": item.get("ingredient_span"),
         })
 
     extracted_steps = ml_request.get("steps")
     if isinstance(extracted_steps, list) and extracted_steps:
         steps = []
         for index, step in enumerate(extracted_steps, start=1):
-            text = fill_step_text(step["text"], ingredients)
+            step_chunk_index = step.get("chunk_index")
+            step_ingredients = [
+                item for item in render_ingredients
+                if step_chunk_index is None or item.get("chunk_index") in (None, step_chunk_index)
+            ]
+            text = fill_step_text(
+                step["text"],
+                step_ingredients,
+                replace_names={item["name"] for item in step_ingredients},
+                chunk_index=step_chunk_index,
+            )
             steps.append({
                 "order": index,
                 "timestamp_sec": float(step["timestamp_sec"]),
@@ -609,7 +932,7 @@ def build_recipe(ml_request: dict, ml_response: dict) -> dict:
                 text = f"Add {item['grams']:.0f} g {item['name']} ({item['raw_phrase']})."
                 cue = ""
             else:
-                ing = next((entry for entry in ingredients if entry["name"] == item["name"] and entry["cook_said"] == item["raw_phrase"]), None)
+                ing = next((entry for entry in ingredients if entry["occurrence_id"] == item["occurrence_id"]), None)
                 display = ing["display"] if ing else "amount unresolved"
                 text = f"Add {display} {item['name']} (cook said '{item['raw_phrase']}')."
                 cue_match = re.search(r"(jab tak .*|until .*|keep .*|tak .*)", item["context"], re.I)
