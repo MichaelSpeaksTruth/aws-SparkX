@@ -1,0 +1,29 @@
+dish,ingredient,unit,p25_per_kg,median_per_kg,p75_per_kg,n_recipes
+gajar ka halwa,cheeni,g,149.99,210.23,299.99,20
+gajar ka halwa,doodh,g,900.0,1058.22,1455.29,19
+gajar ka halwa,elaichi,g,1.55,2.1,2.26,14
+gajar ka halwa,ghee,g,40.95,60.19,89.78,19
+gajar ka halwa,kaju,g,17.4,17.4,27.55,6
+gajar ka halwa,kishmish,g,18.75,26.04,36.46,6
+kheer,badam,g,8.74,9.0,10.71,9
+kheer,cheeni,g,62.5,138.88,188.88,16
+kheer,elaichi,g,0.89,1.19,2.17,22
+kheer,ghee,g,9.29,12.64,27.3,11
+kheer,gud,g,90.0,93.75,200.0,5
+kheer,kaju,g,8.7,15.0,18.12,9
+kheer,kishmish,g,9.01,18.2,46.88,7
+kheer,pista,g,2.8,6.39,7.88,8
+payasam,elaichi,g,0.73,1.07,1.41,10
+payasam,ghee,g,5.13,31.6,56.88,6
+payasam,kaju,g,15.68,20.45,23.93,6
+phirni,badam,g,13.5,21.0,25.29,6
+phirni,chawal,g,46.2,46.2,61.05,6
+phirni,cheeni,g,44.01,100.0,143.74,8
+phirni,elaichi,g,1.0,1.85,2.33,8
+phirni,pista,g,7.8,10.83,15.6,5
+sooji halwa,cheeni,g,859.3,1249.89,1249.89,8
+sooji halwa,doodh,g,1499.93,1499.93,1499.93,5
+sooji halwa,elaichi,g,13.12,13.12,13.12,7
+sooji halwa,ghee,g,511.85,597.16,703.79,8
+sooji halwa,kaju,g,93.75,93.75,104.99,6
+sooji halwa,kishmish,g,31.25,37.5,98.82,6
