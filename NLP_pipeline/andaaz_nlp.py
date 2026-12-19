@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import re
 import unicodedata
@@ -13,28 +14,28 @@ HERE = Path(__file__).resolve().parent
 with (HERE / "lexicon.json").open(encoding="utf-8") as fh:
     LEXICON = json.load(fh)
 
-INGREDIENT_ALIASES = {
-    "gajar": ("gajar", "गाजर", "carrot", "carrots"),
-    "ghee": ("ghee", "घी", "clarified butter"),
-    "doodh": ("doodh", "दूध", "milk"),
-    "cheeni": ("cheeni", "चीनी", "shakkar", "sugar"),
+_BASE_INGREDIENT_ALIASES = {
+    "gajar": ("gajar", "गाजर", "लाल गाजर", "carrot", "carrots", "red carrot", "red carrots", "grated carrot", "grated carrots"),
+    "ghee": ("ghee", "घी", "देशी घी", "desi ghee", "clarified butter"),
+    "doodh": ("doodh", "दूध", "फुल क्रीम दूध", "फुल फैट दूध", "गर्म दूध", "ठंडा दूध", "milk", "whole milk", "full-fat milk", "full fat milk", "full-cream milk", "full cream milk", "unskimmed milk"),
+    "cheeni": ("cheeni", "chini", "चीनी", "शक्कर", "shakkar", "sugar", "caster sugar", "castor sugar", "granulated sugar", "white sugar", "brown sugar", "powdered sugar", "icing sugar"),
     "aloo": ("aloo", "आलू", "potato"),
     "pyaaz": ("pyaaz", "pyaz", "प्याज़", "onion"),
     "tamatar": ("tamatar", "टमाटर", "tomato"),
-    "paneer": ("paneer", "पनीर"),
-    "atta": ("atta", "आटा", "wheat flour"),
-    "besan": ("besan", "बेसन", "gram flour"),
+    "paneer": ("paneer", "पनीर", "छेना", "chhena", "chenna", "cottage cheese"),
+    "atta": ("atta", "आटा", "गेहूं का आटा", "wheat flour", "whole wheat flour"),
+    "besan": ("besan", "बेसन", "gram flour", "chickpea flour"),
     "namak": ("namak", "नमक", "salt"),
-    "khoya": ("khoya", "khoya", "mava", "mawa", "खोया"),
+    "khoya": ("khoya", "mava", "mawa", "मावा", "खोया"),
     "elaichi": ("elaichi", "elaichi", "इलायची", "cardamom"),
     "gobhi": ("gobhi", "gobi", "गोभी", "cauliflower"),
     "butter": ("butter", "मक्खन"),
     "gud": ("gud", "jaggery", "गुड़"),
-    "kaju": ("kaju", "cashew", "cashews", "काजू"),
-    "badam": ("badam", "almond", "almonds", "बादाम"),
+    "kaju": ("kaju", "cashew", "cashews", "cashew nut", "cashew nuts", "काजू"),
+    "badam": ("badam", "almond", "almonds", "almond flour", "almond meal", "badam powder", "बादाम"),
     "kishmish": ("kishmish", "raisins", "किशमिश"),
     "chawal": ("chawal", "rice", "चावल"),
-    "sooji": ("sooji", "suji", "semolina", "रवा", "सूजी"),
+    "sooji": ("sooji", "suji", "rava", "rawa", "semolina", "रवा", "सूजी"),
     "pista": ("pista", "pistachio", "पिस्ता"),
     "kesar": ("kesar", "saffron", "केसर"),
     "dalchini": ("dalchini", "cinnamon", "दालचीनी"),
@@ -42,24 +43,100 @@ INGREDIENT_ALIASES = {
     "cream": ("cream", "मलाई"),
     "condensed_milk": ("condensed milk",),
     "milk_powder": ("milk powder",),
-    "nariyal": ("nariyal", "coconut", "नारियल"),
+    "nariyal": ("nariyal", "coconut", "desiccated coconut", "grated coconut", "सूखा नारियल", "नारियल बुरादा", "नारियल"),
     "paani": ("paani", "water", "पानी"),
+    "lauki": ("lauki", "bottle gourd", "dudhi", "ghiya", "लौकी", "घीया"),
+    "moong_dal": ("moong dal", "yellow moong dal", "split yellow moong dal", "मूंग दाल", "मूंग की दाल"),
+    "maida": ("maida", "all purpose flour", "all-purpose flour", "refined flour", "मैदा"),
+    "dahi": ("dahi", "curd", "yogurt", "greek yogurt", "hung curd", "दही"),
+    "til": ("til", "sesame seeds", "white sesame seeds", "तिल", "सफेद तिल"),
+    "seviyan": ("seviyan", "semiya", "vermicelli", "सेवई", "सेवइयां"),
 }
 
+
+def _load_ingredient_aliases() -> dict[str, tuple[str, ...]]:
+    aliases = {name: list(values) for name, values in _BASE_INGREDIENT_ALIASES.items()}
+    alias_path = HERE / "ingredient_aliases.csv"
+    with alias_path.open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        if not {"canonical", "alias"} <= set(reader.fieldnames or ()):
+            raise ValueError(f"{alias_path} must contain canonical and alias columns.")
+        for row in reader:
+            canonical = (row["canonical"] or "").strip()
+            alias = (row["alias"] or "").strip()
+            if canonical and alias:
+                aliases.setdefault(canonical, []).append(alias)
+    return {
+        canonical: tuple(dict.fromkeys(values))
+        for canonical, values in aliases.items()
+    }
+
+
+INGREDIENT_ALIASES = _load_ingredient_aliases()
+
 DISH_HINTS = {
-    "gajar ka halwa": ("gajar", "halwa", "gajar ka halwa"),
-    "halwa": ("halwa",),
+    "gajar ka halwa": ("gajar ka halwa", "gajar halwa", "carrot halwa", "गाजर का हलवा"),
+    "sooji halwa": ("sooji halwa", "suji halwa", "semolina halwa", "सूजी का हलवा", "रवा का हलवा"),
+    "lauki ka halwa": ("lauki ka halwa", "lauki halwa", "ghiya ka halwa", "dudhi halwa", "लौकी का हलवा", "घीया का हलवा"),
+    "moong dal halwa": ("moong dal halwa", "mung dal halwa", "moong ki dal ka halwa", "मूंग दाल का हलवा", "मूंग की दाल का हलवा"),
+    "badam halwa": ("badam halwa", "almond halwa", "बादाम का हलवा"),
+    "atta halwa": ("atta halwa", "aate ka halwa", "गेहूं के आटे का हलवा", "आटे का हलवा"),
+    "atta pinni": ("atta pinni", "आटा पिन्नी"),
+    "besan laddu": ("besan laddu", "besan ladoo", "besan ke laddu", "बेसन के लड्डू", "बेसन लड्डू"),
+    "motichoor laddu": ("motichoor laddu", "motichur laddu", "motichoor ladoo", "मोतीचूर के लड्डू"),
+    "mysore pak": ("mysore pak", "मैसूर पाक"),
+    "nariyal laddu": ("nariyal laddu", "coconut laddu", "coconut ladoo", "नारियल के लड्डू"),
+    "til laddu": ("til laddu", "til ladoo", "sesame laddu", "तिल के लड्डू"),
+    "balushahi": ("balushahi", "बेलूरशाही"),
+    "basundi": ("basundi", "बासुंदी"),
+    "chhena poda": ("chhena poda", "chena poda", "छेना पोड़ा"),
+    "ghevar": ("ghevar", "घेवर"),
+    "gulab jamun": ("gulab jamun", "गुलाब जामुन"),
+    "jalebi": ("jalebi", "जलेबी"),
+    "kaju katli": ("kaju katli", "cashew katli", "काजू कतली"),
+    "kalakand": ("kalakand", "कलाकंद"),
+    "mishti doi": ("mishti doi", "मिष्टी doi", "मिष्टी दोई"),
+    "rabri": ("rabri", "रबड़ी", "रबरी"),
+    "rasgulla": ("rasgulla", "रसगुल्ला"),
+    "rasmalai": ("rasmalai", "रसमलाई"),
+    "seviyan": ("seviyan", "vermicelli kheer", "सेवई की खीर"),
+    "shrikhand": ("shrikhand", "श्रीखंड"),
+    "kheer": ("kheer", "खीर"),
+    "payasam": ("payasam", "पायसम"),
+    "phirni": ("phirni", "फिरनी"),
+    "halwa": ("halwa", "हलवा"),
     "dal": ("dal", "दाल"),
     "khichdi": ("khichdi", "khichadi"),
     "pulao": ("pulao", "pulav"),
-    "aloo sabzi": ("aloo sabzi", "aloo"),
-    "kheer": ("kheer",),
-    "payasam": ("payasam",),
-    "phirni": ("phirni",),
-    "sooji halwa": ("sooji halwa", "suji halwa"),
+    "aloo sabzi": ("aloo sabzi", "potato curry", "आलू की सब्ज़ी", "आलू की सब्जी"),
 }
 DISH_FAMILIES = {
     "gajar ka halwa": "halwa",
+    "sooji halwa": "halwa",
+    "lauki ka halwa": "halwa",
+    "moong dal halwa": "halwa",
+    "badam halwa": "halwa",
+    "atta halwa": "halwa",
+    "atta pinni": "laddu",
+    "besan laddu": "laddu",
+    "motichoor laddu": "laddu",
+    "mysore pak": "sweet",
+    "nariyal laddu": "laddu",
+    "til laddu": "laddu",
+    "balushahi": "sweet",
+    "basundi": "milk_sweet",
+    "chhena poda": "sweet",
+    "ghevar": "sweet",
+    "gulab jamun": "sweet",
+    "jalebi": "sweet",
+    "kaju katli": "sweet",
+    "kalakand": "milk_sweet",
+    "mishti doi": "milk_sweet",
+    "rabri": "milk_sweet",
+    "rasgulla": "sweet",
+    "rasmalai": "milk_sweet",
+    "seviyan": "milk_sweet",
+    "shrikhand": "milk_sweet",
     "dal": "dal",
     "khichdi": "khichdi",
     "pulao": "rice",
@@ -67,18 +144,42 @@ DISH_FAMILIES = {
     "kheer": "kheer",
     "payasam": "payasam",
     "phirni": "phirni",
-    "sooji halwa": "halwa",
+    "halwa": "halwa",
 }
 ANCHOR_INGREDIENTS = {
     "gajar ka halwa": "gajar",
     "halwa": "gajar",
+    "sooji halwa": "sooji",
+    "lauki ka halwa": "lauki",
+    "moong dal halwa": "moong_dal",
+    "badam halwa": "badam",
+    "atta halwa": "atta",
+    "atta pinni": "atta",
+    "besan laddu": "besan",
+    "motichoor laddu": "besan",
+    "mysore pak": "besan",
+    "nariyal laddu": "nariyal",
+    "til laddu": "til",
+    "balushahi": "maida",
+    "basundi": "doodh",
+    "chhena poda": "paneer",
+    "ghevar": "maida",
+    "gulab jamun": "khoya",
+    "jalebi": "maida",
+    "kaju katli": "kaju",
+    "kalakand": "doodh",
+    "mishti doi": "doodh",
+    "rabri": "doodh",
+    "rasgulla": "doodh",
+    "rasmalai": "doodh",
+    "seviyan": "doodh",
+    "shrikhand": "dahi",
     "aloo sabzi": "aloo",
     "kheer": "doodh",
     "payasam": "doodh",
     "phirni": "doodh",
-    "sooji halwa": "sooji",
 }
-ML_SUPPORTED_DISHES = {"gajar ka halwa", "kheer", "payasam", "phirni", "sooji halwa"}
+ML_SUPPORTED_DISHES = set(ANCHOR_INGREDIENTS) - {"halwa", "aloo sabzi"}
 
 NUMBER_WORDS = {
     "ek": 1, "one": 1, "do": 2, "two": 2, "teen": 3, "three": 3,
@@ -88,14 +189,12 @@ NUMBER_WORDS = {
     "aadha": 0.5, "half": 0.5, "dedh": 1.5, "dhai": 2.5, "paav": 0.25,
 }
 
-CANONICAL_NAMES = (
-    "gajar", "ghee", "cheeni", "doodh", "khoya", "elaichi", "kaju", "badam",
-    "kishmish", "chawal", "sooji", "gud", "pista", "kesar", "butter", "cream",
-    "dalchini", "laung", "nariyal", "paani", "condensed_milk", "milk_powder",
-)
+CANONICAL_NAMES = tuple(INGREDIENT_ALIASES)
 
 VAGUE_WORD_ALIASES = {
     "thoda": "thoda sa",
+    "jitna chahiye": "andaaz se",
+    "zyada": "bahut sara",
     "थोड़ा": "thoda sa",
     "थोड़ा सा": "thoda sa",
     "ज़रा सा": "zara sa",
@@ -124,19 +223,60 @@ DEVANAGARI_BOUNDARY = r"(?<![\u0900-\u097F])"
 DEVANAGARI_END_BOUNDARY = r"(?![\u0900-\u097F])"
 DENSITY_G_PER_ML = {
     "ghee": 0.91,
-    "cheeni": 0.83,
-    "doodh": 1.03,
-    "atta": 0.53,
+    "butter": 0.95,
+    "cheeni": 0.8333,
+    "gajar": 0.52,
+    "khoya": 0.85,
+    "doodh": 1.0,
+    "cream": 1.0,
+    "kaju": 0.58,
+    "badam": 0.6,
+    "kishmish": 0.625,
+    "elaichi": 0.42,
+    "laung": 0.44,
+    "sooji": 0.6667,
+    "chawal": 0.77,
+    "paani": 1.0,
+    "pista": 0.52,
+    "condensed_milk": 1.275,
+    "milk_powder": 0.5,
+    "gud": 0.75,
+    "nariyal": 0.354,
+    "besan": 0.5,
+    "maida": 0.52,
+    "atta": 0.5,
+    "moong_dal": 0.8333,
+    "lauki": 0.5,
+    "dahi": 1.02,
+    "paneer": 0.85,
+    "til": 0.6,
+    "seviyan": 0.45,
 }
 PIECE_GRAMS = {
-    "gajar": 100.0,
+    "gajar": 80.0,
     "aloo": 150.0,
     "tamatar": 100.0,
     "pyaaz": 100.0,
 }
 MIN_GRAMS = 0.1
 MAX_GRAMS = 20000.0
-ANCHOR_MIN_GRAMS = 100.0
+ANCHOR_MIN_GRAMS = {
+    "gajar": 100.0,
+    "doodh": 200.0,
+    "sooji": 20.0,
+    "lauki": 100.0,
+    "moong_dal": 30.0,
+    "badam": 30.0,
+    "kaju": 30.0,
+    "atta": 30.0,
+    "besan": 30.0,
+    "nariyal": 30.0,
+    "maida": 30.0,
+    "dahi": 100.0,
+    "til": 30.0,
+    "khoya": 50.0,
+    "paneer": 50.0,
+}
 
 
 def _title_case_dish(name: str) -> str:
@@ -239,19 +379,31 @@ def _sentence_chunks(transcript) -> list[tuple[str, float, str]]:
 def identify_dish(transcript: str, dish_hint: str | None = None) -> dict:
     if dish_hint:
         name = dish_hint.strip().lower()
+        for configured_name, aliases in DISH_HINTS.items():
+            if name == configured_name or any(
+                name == alias.lower() for alias in aliases
+            ):
+                name = configured_name
+                break
         family = DISH_FAMILIES.get(name, "other")
         return {"name": name, "family": family, "confidence": 1.0}
 
     text = normalize_transcript(str(transcript)).lower()
+    specific_dishes = sorted(
+        (name for name in DISH_HINTS if name not in {"halwa", "dal", "khichdi", "pulao"}),
+        key=lambda name: max(map(len, DISH_HINTS[name])),
+        reverse=True,
+    )
+    for name in specific_dishes:
+        if any(re.search(_whole_word_pattern(hint), text) for hint in DISH_HINTS[name]):
+            return {"name": name, "family": DISH_FAMILIES[name], "confidence": 0.96}
+
     if re.search(r"\bgajar\b.*\bhalwa\b|\bhalwa\b.*\bgajar\b", text):
         return {"name": "gajar ka halwa", "family": "halwa", "confidence": 0.93}
     if re.search(r"\bgajar\b", text) and not re.search(r"\b(?:matar|sabzi)\b", text):
         return {"name": "gajar ka halwa", "family": "halwa", "confidence": 0.75}
-    if re.search(r"\baloo\b.*\bsabzi\b|\bsabzi\b.*\baloo\b", text):
-        return {"name": "aloo sabzi", "family": "sabzi", "confidence": 0.93}
-    for name in ("kheer", "payasam", "phirni", "sooji halwa", "khichdi", "pulao", "dal"):
-        hints = DISH_HINTS[name]
-        if any(re.search(_whole_word_pattern(hint), text) for hint in hints):
+    for name in ("khichdi", "pulao", "dal"):
+        if any(re.search(_whole_word_pattern(hint), text) for hint in DISH_HINTS[name]):
             if name == "dal":
                 if re.search(r"\b(?:dal|daal)\s+(?:do|ke|kar|lo|dalo|daalo)\b", text):
                     continue
@@ -641,7 +793,8 @@ def build_ml_request(transcript, dish_hint: str | None = None) -> dict:
 
     main_ingredient = ANCHOR_INGREDIENTS.get(dish["name"])
     anchor_items = [item for item in known if item["name"] == main_ingredient]
-    if anchor_items and sum(item["grams"] for item in anchor_items) < ANCHOR_MIN_GRAMS:
+    anchor_min = ANCHOR_MIN_GRAMS.get(main_ingredient, MIN_GRAMS)
+    if main_ingredient and anchor_items and sum(item["grams"] for item in anchor_items) < anchor_min:
         for item in anchor_items:
             known.remove(item)
             to_quantify.append({
@@ -660,7 +813,7 @@ def build_ml_request(transcript, dish_hint: str | None = None) -> dict:
             })
         warnings.append(
             f"{main_ingredient}: total stated anchor amount is implausible below "
-            f"{ANCHOR_MIN_GRAMS:g} g; "
+            f"{anchor_min:g} g; "
             "sent to the ML step as vague."
         )
 
@@ -670,10 +823,13 @@ def build_ml_request(transcript, dish_hint: str | None = None) -> dict:
         if anchor_items and not vague_anchor_items:
             grams = sum(item["grams"] for item in anchor_items)
             source = "estimated" if any(item["source"] == "estimated" for item in anchor_items) else "stated"
-            if ANCHOR_MIN_GRAMS <= grams <= MAX_GRAMS:
+            if anchor_min <= grams <= MAX_GRAMS:
                 anchor = {"ingredient": main_ingredient, "grams": grams, "source": source}
             else:
-                warnings.append("Anchor quantity is outside the expected 100 g to 20 kg range; verify it.")
+                warnings.append(
+                    f"Anchor quantity is outside the expected {anchor_min:g} g to "
+                    f"{MAX_GRAMS:g} g range; verify it."
+                )
         elif vague_anchor_items:
             warnings.append("Anchor quantity is incomplete because one or more anchor additions are vague.")
 

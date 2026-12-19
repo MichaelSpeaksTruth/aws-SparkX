@@ -46,3 +46,4 @@ Thumbs.db
 *.bak
 *.swp
 *.swo
+NLP_pipeline/ingredient_aliases.csv

@@ -11,17 +11,20 @@ from typing import Callable
 from jsonschema import Draft202012Validator
 
 from andaaz_nlp import (
+    ANCHOR_MIN_GRAMS,
     ANCHOR_INGREDIENTS,
     CANONICAL_NAMES,
     DENSITY_G_PER_ML,
     DISH_FAMILIES,
     INGREDIENT_ALIASES,
     MAX_GRAMS,
+    ML_SUPPORTED_DISHES,
     MIN_GRAMS,
     PIECE_GRAMS,
     VAGUE_CATEGORIES,
     VAGUE_WORD_ALIASES,
     build_ml_request,
+    identify_dish,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -103,9 +106,6 @@ ModelCaller = Callable[[str, str, dict], dict]
 
 _VOLUME_ML = {"ml": 1.0, "l": 1000.0, "tsp": 5.0, "tbsp": 15.0, "cup": 240.0, "katori": 150.0, "glass": 200.0}
 _CANONICAL_NAMES = set(CANONICAL_NAMES)
-_STATS_DISHES = {"gajar ka halwa", "kheer", "payasam", "phirni", "sooji halwa"}
-
-
 def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
 
@@ -166,6 +166,66 @@ def to_grams(name: str, value: float, unit: str) -> tuple[float | None, bool]:
     return None, False
 
 
+def annotate_occurrences(ml_request: dict) -> dict:
+    """Add per-ingredient occurrence positions and stated totals to vague items."""
+    annotated = dict(ml_request)
+    known = list(ml_request.get("known_ingredients", []))
+    vague = [dict(item) for item in ml_request.get("to_quantify", [])]
+    grouped: dict[str, list[tuple[int, int, str, dict]]] = {}
+    for kind, entries in (("known", known), ("vague", vague)):
+        for item in entries:
+            span = item.get("source_span") or {}
+            grouped.setdefault(item["name"], []).append(
+                (int(item.get("chunk_index", 0)), int(span.get("start", 0)), kind, item)
+            )
+
+    for entries in grouped.values():
+        entries.sort(key=lambda entry: (entry[0], entry[1]))
+        count = len(entries)
+        stated_other_grams = sum(
+            float(item["grams"])
+            for _, _, kind, item in entries
+            if kind == "known"
+        )
+        for occurrence, (_, _, kind, item) in enumerate(entries, start=1):
+            if kind == "vague":
+                item["occurrence"] = occurrence
+                item["occurrences"] = count
+                item["stated_other_grams"] = stated_other_grams
+
+    annotated["to_quantify"] = vague
+    return annotated
+
+
+def summarize_ingredients(ingredients: list[dict]) -> list[dict]:
+    """Aggregate occurrence-level recipe quantities by canonical ingredient."""
+    totals: dict[str, dict] = {}
+    for item in ingredients:
+        entry = totals.setdefault(item["name"], {
+            "name": item["name"],
+            "occurrences": 0,
+            "grams": {"low": 0.0, "mid": 0.0, "high": 0.0},
+            "resolved_occurrences": 0,
+            "unresolved_occurrences": 0,
+        })
+        entry["occurrences"] += 1
+        grams = item.get("grams")
+        if not isinstance(grams, dict):
+            entry["unresolved_occurrences"] += 1
+            continue
+        entry["resolved_occurrences"] += 1
+        for bound in ("low", "mid", "high"):
+            entry["grams"][bound] += float(grams[bound])
+
+    result = []
+    for entry in totals.values():
+        if not entry["resolved_occurrences"]:
+            entry["grams"] = None
+        entry["complete"] = entry["unresolved_occurrences"] == 0
+        result.append(entry)
+    return result
+
+
 def load_prompt() -> str:
     return Template(PROMPT_PATH.read_text(encoding="utf-8")).substitute(
         dishes=", ".join(DISH_FAMILIES),
@@ -188,29 +248,40 @@ def bedrock_call_model(
     client = boto3.client("bedrock-runtime", region_name=region)
 
     def call(system: str, user: str, schema: dict) -> dict:
-        response = client.converse(
-            modelId=model_id,
-            system=[{"text": system}],
-            messages=[{"role": "user", "content": [{"text": user}]}],
-            inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
-            toolConfig={
-                "tools": [{
-                    "toolSpec": {
-                        "name": "record_recipe",
-                        "description": "Return grounded transcript extraction.",
-                        "inputSchema": {"json": schema},
-                    }
-                }],
-                "toolChoice": {"tool": {"name": "record_recipe"}},
-            },
-        )
-        for block in response["output"]["message"]["content"]:
-            tool_use = block.get("toolUse")
-            if tool_use and tool_use.get("name") == "record_recipe":
-                return tool_use["input"]
-        raise ValueError("Bedrock returned no structured extraction tool call.")
+        return _bedrock_call_with_client(client, model_id, system, user, schema, max_tokens)
 
     return call
+
+
+def _bedrock_call_with_client(
+    client,
+    model_id: str,
+    system: str,
+    user: str,
+    schema: dict,
+    max_tokens: int = 3000,
+) -> dict:
+    response = client.converse(
+        modelId=model_id,
+        system=[{"text": system}],
+        messages=[{"role": "user", "content": [{"text": user}]}],
+        inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
+        toolConfig={
+            "tools": [{
+                "toolSpec": {
+                    "name": "record_recipe",
+                    "description": "Return grounded transcript extraction.",
+                    "inputSchema": {"json": schema},
+                }
+            }],
+            "toolChoice": {"tool": {"name": "record_recipe"}},
+        },
+    )
+    for block in response["output"]["message"]["content"]:
+        tool_use = block.get("toolUse")
+        if tool_use and tool_use.get("name") == "record_recipe":
+            return tool_use["input"]
+    raise ValueError("Bedrock returned no structured extraction tool call.")
 
 
 def _canonical_name(entry: dict) -> tuple[str | None, str | None]:
@@ -389,10 +460,17 @@ def assemble_request(
         })
 
     if dish_hint:
-        dish_name, confidence = dish_hint.strip().lower(), 1.0
+        dish = identify_dish("", dish_hint)
+        dish_name, confidence = dish["name"], 1.0
     else:
-        dish_name = (extraction["dish"].get("name") or "").strip().lower()
-        confidence = float(extraction["dish"]["confidence"])
+        extracted_name = (extraction["dish"].get("name") or "").strip().lower()
+        detected = identify_dish(extracted_name)
+        if detected["name"] != "unknown dish":
+            dish_name = detected["name"]
+            confidence = float(extraction["dish"]["confidence"])
+        else:
+            dish_name = extracted_name
+            confidence = float(extraction["dish"]["confidence"])
     if not dish_name:
         dish_name, confidence = "unknown dish", 0.0
     family = DISH_FAMILIES.get(dish_name, "other")
@@ -400,7 +478,7 @@ def assemble_request(
         warnings.append("Low dish confidence; best guess returned.")
     if family == "other" and dish_name != "unknown dish":
         warnings.append(f"Dish '{dish_name}' is not in the configured dish families.")
-    if dish_name not in _STATS_DISHES:
+    if dish_name not in ML_SUPPORTED_DISHES:
         warnings.append(f"No dish-specific ML statistics are listed for '{dish_name}'.")
     dish = {"name": dish_name, "family": family, "confidence": confidence}
 
@@ -416,13 +494,17 @@ def assemble_request(
     anchor = None
     if anchor_records and not vague_anchor_records:
         grams = sum(record["grams"] for record in anchor_records)
+        anchor_min = ANCHOR_MIN_GRAMS.get(anchor_name, MIN_GRAMS)
         anchor = {
             "ingredient": anchor_name,
             "grams": grams,
             "source": "estimated" if any(record["estimated"] for record in anchor_records) else "stated",
         }
-        if anchor["grams"] < 100 or anchor["grams"] > MAX_GRAMS:
-            warnings.append("Anchor quantity is outside the expected 100 g to 20 kg range; verify it.")
+        if anchor["grams"] < anchor_min or anchor["grams"] > MAX_GRAMS:
+            warnings.append(
+                f"Anchor quantity is outside the expected {anchor_min:g} g to "
+                f"{MAX_GRAMS:g} g range; verify it."
+            )
             anchor = None
     elif vague_anchor_records:
         warnings.append("Anchor quantity is incomplete because one or more anchor additions are vague.")

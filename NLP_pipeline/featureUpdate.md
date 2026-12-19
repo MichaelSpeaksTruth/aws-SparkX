@@ -4,7 +4,8 @@
 
 - Converts a transcript string or timestamped sentence objects into a validated ML request.
 - Offers a validated structured LLM extractor with injectable model callers and a visible regex fallback.
-- Identifies the supported dishes and their anchor ingredients, including Gajar Ka Halwa and Aloo Sabzi.
+- Identifies all 29 ML statistics dishes before generic dish terms and uses their configured anchor ingredients.
+- Loads the ML branch's vendored canonical ingredient aliases and supports explicit NLP dish-name variants.
 - Recognizes Roman and Devanagari Hindi, normalizes Unicode with NFC, and preserves original transcript wording.
 - Extracts canonical ingredient names, exact quantities, vague quantities, raw phrases, contexts, and timestamps.
 - Preserves every ingredient addition as a distinct occurrence, even when the same ingredient is added multiple times; each vague occurrence receives its own ML request ID.
@@ -12,7 +13,7 @@
 - Supports grams, kilograms, cups, tablespoons, teaspoons, katoris, glasses, and known piece sizes.
 - Treats unsized spoon measurements such as "chammach" as vague instead of inventing grams.
 - Uses density-based conversion for supported volume units and warns about implausible or estimated weights.
-- Removes duplicate ingredient mentions while preserving the strongest vague level.
+- Preserves repeated additions as distinct occurrences rather than merging their quantities.
 - Keeps an ingredient-specific anchor and marks count-based anchors as estimated.
 - Carries ordered cooking steps and sensory/timing cues into the final recipe.
 - Preserves the original transcript lines and replaces grounded vague phrases in those lines with compact resolved ranges.
@@ -26,7 +27,7 @@
 - Original wording is retained for known and vague ingredient entries.
 - Missing model results remain visible as `amount unresolved` and are marked for user review.
 - Plain-text transcripts use `0.0` timestamps because no reliable timing information exists.
-- Recognized vague phrases have qualitative labels/categories, but the NLP lexicon does not assign numeric gram ranges; those come from the ML response.
+- Matches the ML vague lookup's percentile labels: low/p25, mid/p50, high/p75, fixed 0.5 g for "chutki bhar", and texture-only terms without numeric amounts.
 
 ## Known Limits
 

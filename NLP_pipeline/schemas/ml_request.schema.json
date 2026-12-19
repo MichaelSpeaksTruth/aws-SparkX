@@ -63,7 +63,10 @@
           "context": {"type": "string"},
           "chunk_index": {"type": "integer", "minimum": 0},
           "source_span": {"$ref": "#/$defs/span"},
-          "ingredient_span": {"$ref": "#/$defs/span"}
+          "ingredient_span": {"$ref": "#/$defs/span"},
+          "occurrence": {"type": "integer", "minimum": 1},
+          "occurrences": {"type": "integer", "minimum": 1},
+          "stated_other_grams": {"type": "number", "minimum": 0}
         }
       }
     },

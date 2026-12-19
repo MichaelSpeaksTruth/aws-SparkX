@@ -48,6 +48,45 @@ python3 -m pytest -q
 python3 evaluation/run_evaluation.py
 ```
 
+## AWS NLP handlers (package-ready; not deployed)
+
+The NLP package begins with the **existing Transcribe JSON output**. It does
+not upload videos, start/poll Transcribe jobs, create AWS resources, or deploy
+Lambdas. The Transcribe-owning teammate must supply
+`job.transcript_s3_uri` (or `transcripts/{jobId}.json`) and `job.bucket` before
+the detect task runs.
+
+| Workflow task | Handler string | Environment | Suggested timeout / memory |
+|---|---|---|---|
+| Detect agent | `handlers.detect_handler.lambda_handler` | `S3_BUCKET`, `JOBS_TABLE` (default `RecipesAndJobs`), `EXTRACTOR` (`auto`, `regex`, or `llm`), `BEDROCK_MODEL_ID` when using LLM | 120 sec / 1024 MB |
+| Compose agent | `handlers.compose_handler.lambda_handler` | `S3_BUCKET`, `JOBS_TABLE` (default `RecipesAndJobs`) | 30 sec / 512 MB |
+| Transcribe | Not included: video transcription is owned outside this NLP package | Existing Transcribe producer must write the transcript URI into `job` | Coordinate with its owner |
+
+These are starting deployment settings, not AWS configuration performed by this
+repo. The Lambda execution role must provide the relevant S3, DynamoDB, and
+optional Bedrock permissions. Build the Python 3.12 x86_64 deployment zip with:
+
+```bash
+python3 build_lambda.py
+```
+
+The handlers keep the ML contract unchanged: impute must return
+`{request_id, results:[{id, grams:{low,mid,high}|null, confidence, method,
+n_recipes}], warnings}` with exactly one result per vague-item ID. The real
+response shape was confirmed by the ML teammate; no response normalizer is
+used. Request occurrence annotation fields are optional additions intended for
+ML budget-sharing support.
+
+Run the local mock pipeline with:
+
+```bash
+python3 tools/run_local.py path/to/transcript.txt
+```
+
+Deployment handoff details and open confirmations are in
+[docs/requests_to_others.md](docs/requests_to_others.md); the persisted recipe
+contract example is [docs/final_recipe_example.json](docs/final_recipe_example.json).
+
 ## Contracts
 
 The agreed contracts are stored in `schemas/`:
@@ -61,6 +100,49 @@ with the ML and backend teammates. Canonical names include `gajar`, `ghee`,
 `doodh`, `cheeni`, `namak`, `aloo`, `pyaaz`, `tamatar`, `paneer`, `atta`, and
 `besan`.
 
+The NLP dish catalogue and anchors are aligned to the ML branch's 29 statistical
+dishes:
+
+| ML dish | Anchor ingredient |
+|---|---|
+| `atta halwa` | `atta` |
+| `atta pinni` | `atta` |
+| `badam halwa` | `badam` |
+| `balushahi` | `maida` |
+| `basundi` | `doodh` |
+| `besan laddu` | `besan` |
+| `chhena poda` | `paneer` |
+| `gajar ka halwa` | `gajar` |
+| `ghevar` | `maida` |
+| `gulab jamun` | `khoya` |
+| `jalebi` | `maida` |
+| `kaju katli` | `kaju` |
+| `kalakand` | `doodh` |
+| `kheer` | `doodh` |
+| `lauki ka halwa` | `lauki` |
+| `mishti doi` | `doodh` |
+| `moong dal halwa` | `moong_dal` |
+| `motichoor laddu` | `besan` |
+| `mysore pak` | `besan` |
+| `nariyal laddu` | `nariyal` |
+| `payasam` | `doodh` |
+| `phirni` | `doodh` |
+| `rabri` | `doodh` |
+| `rasgulla` | `doodh` |
+| `rasmalai` | `doodh` |
+| `seviyan` | `doodh` |
+| `shrikhand` | `dahi` |
+| `sooji halwa` | `sooji` |
+| `til laddu` | `til` |
+
+Specific dish names are matched before generic `halwa` or `dal` wording. The
+ML branch's `data_cleaning/data/ingredient_aliases.csv` is an ingredient alias
+table (`canonical,alias`), not a dish-alias table. Those ingredient spellings
+are represented in `INGREDIENT_ALIASES`; dish-name variants are maintained
+separately in `DISH_HINTS`. The NLP package uses a vendored snapshot in
+[ingredient_aliases.csv](ingredient_aliases.csv); refresh it when the ML branch
+updates its alias table.
+
 The request is occurrence-level: the same ingredient name may appear multiple
 times. Consumers must correlate ML results by each item's unique `id`, not by
 ingredient name. `occurrence_id` links known or vague additions to the matching
@@ -69,20 +151,23 @@ these fields before this contract change is used end to end.
 
 ### Vague phrases currently recognized
 
-The pipeline currently labels vague wording by level/category. It does not
-define a numeric gram range for these phrases; those values must come from the
-ML response.
+The ML branch's `data_cleaning/out/vague_word_lookup.csv` defines the quantitative
+labels below. Percentiles are positions in dish-and-ingredient statistics per
+1 kg of the configured anchor, not fixed gram amounts.
 
-| Transcript phrase(s) | Current label / category | Numeric amount or range |
+| ML lookup phrase(s) | Label / category | ML quantity mapping |
 |---|---|---|
-| `thoda sa`, `thoda`, `zara sa`, `थोड़ा सा`, `थोड़ा`, `ज़रा सा` | low / range | |
-| `andaaz se`, `jitna chahiye`, `theek-thaak`, `अंदाज़ से` | mid / range | |
-| `bahut sara`, `khub`, `zyada`, `बहुत सारा`, `ज़्यादा` | high / range | |
-| `chutki bhar`, `चुटकी भर` | pinch / fixed | |
-| `ek mutthi`, `एक मुट्ठी` | handful / unknown | |
-| `swaad anusaar`, `namak swaad ke hisaab`, `स्वाद अनुसार`, `स्वाद के अनुसार` | to_taste / unknown | |
-| `barik sa`, `gul jaaye` | texture / texture | |
-| No recognized amount phrase | unspecified / unknown | |
+| `thoda sa`, `zara sa` | low / range | p25 (0.25), scaled by anchor |
+| `andaaz se`, `theek-thaak` | mid / range | p50 (0.50), scaled by anchor |
+| `bahut sara`, `khub` | high / range | p75 (0.75), scaled by anchor |
+| `chutki bhar` | pinch / fixed | 0.5 g |
+| `barik sa`, `gul jaaye` | texture / texture | No numeric amount |
+
+The NLP also recognizes aliases such as `thoda`, `jitna chahiye`, `zyada`, and
+Devanagari equivalents, and maps the low/mid/high aliases through their matching
+percentile levels. `ek mutthi` and `swaad anusaar` have no numeric rule in the
+ML lookup and remain unresolved. The NLP Lambda contract path maps by
+`vague_level`, so exact wording variants at the same level share a percentile.
 
 ## Mock ML
 

@@ -1,0 +1,92 @@
+{
+  "jobId": "job-example-123",
+  "status": "COMPLETED",
+  "completedAt": "2026-12-19T12:00:00+00:00",
+  "title": "Gajar Ka Halwa",
+  "dish": {
+    "name": "gajar ka halwa",
+    "family": "halwa",
+    "confidence": 0.96
+  },
+  "anchor": {
+    "ingredient": "gajar",
+    "grams": 1000,
+    "source": "stated"
+  },
+  "ingredients": [
+    {
+      "name": "gajar",
+      "occurrence_id": "a1",
+      "display": "1 kg",
+      "grams": {
+        "low": 1000,
+        "mid": 1000,
+        "high": 1000
+      },
+      "cook_said": "Ek kilo gajar",
+      "confidence": 1,
+      "flag_for_user": false
+    },
+    {
+      "name": "ghee",
+      "occurrence_id": "a2",
+      "display": "about 3 to 5 tbsp",
+      "grams": {
+        "low": 40,
+        "mid": 55,
+        "high": 70
+      },
+      "cook_said": "thoda sa ghee",
+      "confidence": 0.72,
+      "flag_for_user": false,
+      "visual_cue": "Ghee poured into the pan",
+      "frame_s3_uri": "s3://example-bucket/sampled-frames/job-example-123/frame-1.jpg"
+    }
+  ],
+  "ingredient_totals": [
+    {
+      "name": "gajar",
+      "occurrences": 1,
+      "grams": {
+        "low": 1000,
+        "mid": 1000,
+        "high": 1000
+      },
+      "resolved_occurrences": 1,
+      "unresolved_occurrences": 0,
+      "complete": true
+    },
+    {
+      "name": "ghee",
+      "occurrences": 1,
+      "grams": {
+        "low": 40,
+        "mid": 55,
+        "high": 70
+      },
+      "resolved_occurrences": 1,
+      "unresolved_occurrences": 0,
+      "complete": true
+    }
+  ],
+  "steps": [
+    {
+      "order": 1,
+      "timestamp_sec": 12,
+      "chunk_index": 0,
+      "text": "Ek kilo gajar lo.",
+      "cue": ""
+    },
+    {
+      "order": 2,
+      "timestamp_sec": 20,
+      "chunk_index": 1,
+      "text": "Ab 3-5 tbsp ghee daalo.",
+      "cue": "",
+      "visual_cue": "Ghee poured into the pan",
+      "frame_s3_uri": "s3://example-bucket/sampled-frames/job-example-123/frame-1.jpg"
+    }
+  ],
+  "notes": [],
+  "warnings": []
+}

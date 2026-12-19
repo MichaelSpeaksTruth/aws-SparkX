@@ -1,6 +1,23 @@
+import csv
+from pathlib import Path
+
 import pytest
 
-from andaaz_nlp import build_ml_request, build_recipe, fill_line, validate_model
+from andaaz_nlp import (
+    ANCHOR_INGREDIENTS,
+    ANCHOR_MIN_GRAMS,
+    CANONICAL_NAMES,
+    DENSITY_G_PER_ML,
+    DISH_FAMILIES,
+    DISH_HINTS,
+    INGREDIENT_ALIASES,
+    ML_SUPPORTED_DISHES,
+    build_ml_request,
+    build_recipe,
+    fill_line,
+    identify_dish,
+    validate_model,
+)
 from mock_ml import mock_ml_response
 from llm_extractor import build_ml_request_llm, vague_level as llm_vague_level
 
@@ -86,6 +103,71 @@ def test_number_words_spoon_and_cup_are_exact():
     assert "cheeni" in {item["name"] for item in request["to_quantify"]}
 
 
+@pytest.mark.parametrize(
+    ("dish", "anchor", "ingredient"),
+    [
+        ("lauki ka halwa", "lauki", "lauki"),
+        ("moong dal halwa", "moong_dal", "moong dal"),
+        ("badam halwa", "badam", "badam"),
+        ("atta halwa", "atta", "atta"),
+        ("besan laddu", "besan", "besan"),
+    ],
+)
+def test_ml_stat_dishes_use_their_configured_anchor(dish, anchor, ingredient):
+    transcript = f"Ek kilo {ingredient} lo. {dish} banate hain."
+    request = build_ml_request(transcript)
+    assert request["dish"]["name"] == dish
+    assert request["anchor"] == {"ingredient": anchor, "grams": 1000.0, "source": "stated"}
+
+
+def test_stats_anchor_names_have_aliases_and_volume_densities():
+    stats_anchors = {ANCHOR_INGREDIENTS[dish] for dish in ML_SUPPORTED_DISHES}
+    assert stats_anchors <= set(INGREDIENT_ALIASES)
+    assert stats_anchors <= set(CANONICAL_NAMES)
+    assert stats_anchors <= set(DENSITY_G_PER_ML)
+    assert stats_anchors <= set(ANCHOR_MIN_GRAMS)
+    assert ANCHOR_MIN_GRAMS["doodh"] == 200.0
+    assert ANCHOR_MIN_GRAMS["sooji"] == 20.0
+    assert len(ML_SUPPORTED_DISHES) == 29
+
+
+def test_vendored_ml_ingredient_aliases_are_loaded():
+    alias_file = Path(__file__).resolve().parents[1] / "ingredient_aliases.csv"
+    with alias_file.open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            assert row["alias"] in INGREDIENT_ALIASES[row["canonical"]]
+
+
+def test_every_ml_stats_dish_has_an_exact_nlp_match():
+    assert ML_SUPPORTED_DISHES <= set(DISH_HINTS)
+    assert ML_SUPPORTED_DISHES <= set(DISH_FAMILIES)
+    assert {identify_dish(dish)["name"] for dish in ML_SUPPORTED_DISHES} == ML_SUPPORTED_DISHES
+
+
+def test_ml_anchor_minimums_are_used_by_regex_extractor():
+    below_milk_min = build_ml_request("150 g doodh lo.", dish_hint="kheer")
+    assert below_milk_min["anchor"] is None
+    assert below_milk_min["known_ingredients"] == []
+
+    above_sooji_min = build_ml_request("25 g sooji lo.", dish_hint="sooji halwa")
+    assert above_sooji_min["anchor"] == {
+        "ingredient": "sooji",
+        "grams": 25.0,
+        "source": "stated",
+    }
+
+
+def test_ml_volume_densities_are_used_for_anchor_ingredients():
+    request = build_ml_request("Ek cup besan lo.", dish_hint="besan laddu")
+    assert request["anchor"]["grams"] == pytest.approx(120.0)
+
+
+def test_dish_hint_aliases_are_canonicalized():
+    request = build_ml_request("Ek kilo lauki lo.", dish_hint="ghiya ka halwa")
+    assert request["dish"]["name"] == "lauki ka halwa"
+    assert request["anchor"]["ingredient"] == "lauki"
+
+
 def test_time_duration_does_not_create_vague_ingredient():
     request = build_ml_request("5 minute tak ghee mein bhoono.", dish_hint="gajar ka halwa")
     assert any(item["name"] == "ghee" for item in request["to_quantify"])
@@ -123,7 +205,7 @@ def test_nearest_quantity_wins_across_ingredients():
 def test_counts_belong_to_their_own_ingredient():
     request = build_ml_request("Do gajar aur paanch aloo.")
     known = {item["name"]: item["grams"] for item in request["known_ingredients"]}
-    assert known["gajar"] == 200.0
+    assert known["gajar"] == 160.0
     assert known["aloo"] == 750.0
 
 
@@ -185,6 +267,28 @@ def test_request_carries_vague_term_category_and_ingredient():
     assert item["category"] == "range"
 
 
+@pytest.mark.parametrize(
+    ("phrase", "level", "word", "category"),
+    [
+        ("thoda sa", "low", "thoda sa", "range"),
+        ("zara sa", "low", "zara sa", "range"),
+        ("andaaz se", "mid", "andaaz se", "range"),
+        ("theek-thaak", "mid", "theek-thaak", "range"),
+        ("bahut sara", "high", "bahut sara", "range"),
+        ("khub", "high", "khub", "range"),
+        ("chutki bhar", "pinch", "chutki bhar", "fixed"),
+        ("barik sa", "texture", "barik sa", "texture"),
+        ("gul jaaye", "texture", "gul jaaye", "texture"),
+    ],
+)
+def test_all_ml_lookup_vague_phrases_are_recognized(phrase, level, word, category):
+    request = build_ml_request(f"{phrase} ghee daalo.")
+    item = request["to_quantify"][0]
+    assert item["vague_level"] == level
+    assert item["vague_word"] == word
+    assert item["category"] == category
+
+
 def test_llm_vague_classifier_covers_taste_phrases_from_lexicon():
     assert llm_vague_level("namak swaad ke hisaab") == "to_taste"
     assert llm_vague_level("स्वाद के अनुसार") == "to_taste"
@@ -198,7 +302,7 @@ def test_known_raw_phrase_includes_ingredient_and_original_units():
 def test_piece_counts_use_typical_ingredient_weights():
     request = build_ml_request("Do gajar aur paanch aloo.")
     known = {item["name"]: item["grams"] for item in request["known_ingredients"]}
-    assert known["gajar"] == 200.0
+    assert known["gajar"] == 160.0
     assert known["aloo"] == 750.0
 
 
@@ -270,7 +374,7 @@ def test_same_sentence_repeated_vague_additions_are_replaced_independently():
 def test_repeated_exact_amounts_are_assigned_to_their_own_occurrence():
     request = build_ml_request("Ek cup doodh daalo, phir do cup doodh daalo.")
     milk_items = [item for item in request["known_ingredients"] if item["name"] == "doodh"]
-    assert [item["grams"] for item in milk_items] == pytest.approx([247.2, 494.4])
+    assert [item["grams"] for item in milk_items] == pytest.approx([240.0, 480.0])
     assert [item["raw_phrase"] for item in milk_items] == ["Ek cup doodh", "do cup doodh"]
     assert len({item["occurrence_id"] for item in milk_items}) == 2
 
@@ -366,6 +470,24 @@ def test_structured_extractor_validates_grounding_and_keeps_full_lines():
     assert request["to_quantify"][0]["vague_word"] == "thoda sa"
     assert request["to_quantify"][0]["name"] == "ghee"
     assert request["anchor"] == {"ingredient": "gajar", "grams": 1000.0, "source": "stated"}
+
+
+def test_structured_extractor_uses_new_ml_dish_anchor_and_density():
+    extraction = {
+        "dish": {"name": "moong dal halwa", "confidence": 0.95},
+        "ingredients": [
+            _llm_ingredient("moong_dal", "exact", "Ek cup moong dal", value=1, unit="cup"),
+        ],
+        "steps": [],
+    }
+    request = build_ml_request_llm(
+        "Ek cup moong dal lo. Moong dal halwa banao.",
+        lambda system, user, schema: extraction,
+        fallback=None,
+    )
+    assert request["dish"]["name"] == "moong dal halwa"
+    assert request["anchor"]["ingredient"] == "moong_dal"
+    assert request["anchor"]["grams"] == pytest.approx(240 * DENSITY_G_PER_ML["moong_dal"])
 
 
 def test_structured_extractor_preserves_repeated_ingredient_additions():
