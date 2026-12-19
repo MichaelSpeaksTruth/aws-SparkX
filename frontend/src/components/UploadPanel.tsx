@@ -97,7 +97,7 @@ export function UploadPanel({
     if (!file) return;
     if (!isAcceptedMediaFile(file)) {
       setFileError(
-        "Unsupported file type. Choose .mp4, .mov, .webm, .mp3, .wav, or .m4a."
+        "Unsupported file type. Choose .mp4, .webm, .mp3, .wav, or .m4a."
       );
       return;
     }
@@ -124,7 +124,7 @@ export function UploadPanel({
           : "Process Recipe";
 
   return (
-    <div className="flex flex-col gap-5 p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-[#D8D3C9] bg-[#F7F5F0]">
+    <div className="print:hidden flex flex-col gap-5 p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-[#D8D3C9] bg-[#F7F5F0]">
       {/* Media Upload Zone */}
       <section aria-labelledby="upload-heading" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
@@ -135,7 +135,7 @@ export function UploadPanel({
             Cooking media
           </h2>
           <span className="font-mono text-[11px] text-[#676B66]">
-            .mp4 .mov .webm .mp3 .wav .m4a
+            .mp4 .webm .mp3 .wav .m4a
           </span>
         </div>
 
@@ -143,7 +143,7 @@ export function UploadPanel({
           <input
             ref={inputRef}
             type="file"
-            accept=".mp4,.mov,.webm,.mp3,.wav,.m4a,video/mp4,video/quicktime,video/webm,audio/mpeg,audio/wav,audio/mp4"
+            accept=".mp4,.webm,.mp3,.wav,.m4a,video/mp4,video/webm,audio/mpeg,audio/wav,audio/mp4"
             className="sr-only peer"
             id="media-file-input"
             aria-label="Upload cooking audio or video file"

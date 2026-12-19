@@ -116,7 +116,6 @@ export function getProvenanceLabel(
 
 const MIME_BY_EXT: Record<string, string> = {
   ".mp4": "video/mp4",
-  ".mov": "video/quicktime",
   ".webm": "video/webm",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
@@ -138,7 +137,7 @@ export function isVideoFile(file: File): boolean {
   return mime.startsWith("video/");
 }
 
-export const ACCEPTED_EXTENSIONS = [".mp4", ".mov", ".webm", ".mp3", ".wav", ".m4a"];
+export const ACCEPTED_EXTENSIONS = [".mp4", ".webm", ".mp3", ".wav", ".m4a"];
 
 export function isAcceptedMediaFile(file: File): boolean {
   const name = file.name.toLowerCase();

@@ -1,6 +1,8 @@
-# Andaaz Se Frontend
+# Pinch to Gram Frontend
 
-Next.js (App Router) web application for **Andaaz Se**, converting spoken cooking audio/video clips into structured, timestamped recipes with normalized gram ranges, confidence scores, and visual cues.
+Next.js (App Router) web application for **Pinch to Gram** (browser title: `SparkX : Pinch-to-Gram`), converting spoken cooking audio/video clips into structured, timestamped recipes with normalized gram ranges, confidence scores, and visual cues.
+
+Top-right branding displays `SparkX / Pinch to Gram` alongside a jump link to the AWS pipeline ledger.
 
 ## Stack
 
@@ -40,7 +42,7 @@ For AWS Amplify Hosting, use `npm run build` as the build command and `out` as t
 ## Application Flow
 
 - **Upload & Pipeline Rail (`src/components/UploadPanel.tsx`)**:
-  - Accepts `.mp4`, `.mov`, `.webm`, `.mp3`, `.wav`, and `.m4a` via drag-and-drop or keyboard/click picker with native HTML5 `<video>` / `<audio>` preview.
+  - Accepts `.mp4`, `.webm`, `.mp3`, `.wav`, and `.m4a` via drag-and-drop or keyboard/click picker with native HTML5 `<video>` / `<audio>` preview.
   - Clicking **Process Recipe**:
     1. Calls `POST {NEXT_PUBLIC_API_URL}/upload-url` with `{ fileName, contentType }` to receive `{ jobId, uploadUrl }`.
     2. Uploads the raw media file directly to S3 with `PUT uploadUrl`.
@@ -54,7 +56,9 @@ For AWS Amplify Hosting, use `npm run build` as the build command and `out` as t
   - Expandable per-step statistical provenance (`p25`, `median`, sample size `n`, fixed pinch note) plus **Expand all stats / Collapse all stats**.
   - `Verify` badges and oxblood left border on `flag_for_review: true` items (`kaju`, `kishmish`, `n=6`).
   - Clicking any row in the ingredients summary table smoothly scrolls to its step, opens its stats, and briefly highlights the row.
-  - **Copy JSON** and **Download Recipe JSON** export the recipe at the active scale.
+  - **Copy Shopping List** copies a WhatsApp/Notes-ready plain-text recipe at the active scale (with an adjoining **WhatsApp** share link).
+  - **Download Recipe Card (PDF)** prints a clean, vector 1-page recipe card via `window.print()` and `@media print` (`src/components/RecipePrintCard.tsx`), with all app chrome hidden.
+  - **Raw JSON** opens a minimal modal to copy or download the scaled JSON payload.
 
 ## Data Contracts & Structure
 
@@ -69,10 +73,12 @@ frontend/
 │   ├── components/
 │   │   ├── AndaazWorkspace.tsx
 │   │   ├── RecipeOutput.tsx
+│   │   ├── RecipePrintCard.tsx
 │   │   └── UploadPanel.tsx
 │   ├── data/demoRecipe.ts # 1 kg Gajar ka Halwa sample dataset & pipeline stage list
 │   ├── lib/api.ts         # Presigned upload and 3-second polling client
 │   ├── lib/format.ts      # Scaling, range formatting, provenance, JSON export helpers
+│   ├── lib/formatRecipeExport.ts # Shopping list, WhatsApp share URL, and print card title helpers
 │   └── types/recipe.ts    # TypeScript interfaces matching the API response schema
 ├── .env.example
 ├── next.config.ts         # output: "export", unoptimized images

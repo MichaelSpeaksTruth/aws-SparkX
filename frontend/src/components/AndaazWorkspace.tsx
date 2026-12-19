@@ -187,13 +187,13 @@ export function AndaazWorkspace() {
   return (
     <div
       id="workspace"
-      className="w-full rounded-[4px] border border-[#CCC6BA] border-t-2 border-t-[#16382C] bg-[#FFFFFF] shadow-[0_1px_3px_rgba(17,19,18,0.05),0_10px_28px_rgba(17,19,18,0.03)] overflow-clip"
+      className="w-full rounded-[4px] border border-[#CCC6BA] border-t-2 border-t-[#16382C] bg-[#FFFFFF] shadow-[0_1px_3px_rgba(17,19,18,0.05),0_10px_28px_rgba(17,19,18,0.03)] overflow-clip print:border-0 print:shadow-none print:rounded-none print:overflow-visible"
     >
       {/* Minimal Sticky Top Bar inside the app window */}
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-[#D8D3C9] bg-[#EFEDE7]/95 backdrop-blur-sm">
+      <div className="print:hidden sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-[#D8D3C9] bg-[#EFEDE7]/95 backdrop-blur-sm">
         <div className="flex items-baseline gap-2.5 min-w-0">
           <span className="ts-title text-[15px] font-semibold tracking-tight text-[#111312]">
-            Andaaz Se
+            Pinch to Gram
           </span>
           <span className="text-xs text-[#4B4F4C] truncate">
             Structured Recipe Pipeline
@@ -237,7 +237,7 @@ export function AndaazWorkspace() {
       </div>
 
       {/* Two-Column Split Screen (38% / 62% on desktop, stacked on mobile) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(310px,38%)_minmax(0,62%)]">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(310px,38%)_minmax(0,62%)] print:block">
         <UploadPanel
           selectedFile={selectedFile}
           onSelectFile={handleSelectFile}

@@ -188,3 +188,185 @@ body {
   outline: 2px solid #16382c;
   outline-offset: 2px;
 }
+
+/* Vector print-ready 1-page recipe card */
+@page {
+  size: auto;
+  margin: 13mm 14mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+
+  .recipe-print-card {
+    display: block !important;
+    width: 100%;
+    max-width: 100%;
+    color: #111111;
+    background: #ffffff;
+    font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
+    font-size: 10pt;
+    line-height: 1.42;
+  }
+
+  .print-header {
+    padding-bottom: 8pt;
+    margin-bottom: 12pt;
+    border-bottom: 1.25pt solid #111111;
+  }
+
+  .print-header-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12pt;
+  }
+
+  .print-title {
+    margin: 0;
+    font-size: 20pt;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: #111111;
+  }
+
+  .print-brand {
+    font-size: 9.5pt;
+    font-weight: 500;
+    color: #333333;
+    white-space: nowrap;
+  }
+
+  .print-meta {
+    margin: 4pt 0 0;
+    font-size: 8.75pt;
+    color: #444444;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-section {
+    margin-bottom: 13pt;
+  }
+
+  .print-section-title {
+    margin: 0 0 5pt;
+    font-size: 10pt;
+    font-weight: 600;
+    color: #111111;
+    padding-bottom: 3pt;
+    border-bottom: 0.75pt solid #cccccc;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.25pt;
+  }
+
+  .print-table th {
+    text-align: left;
+    font-weight: 600;
+    color: #222222;
+    padding: 3.5pt 6pt 3.5pt 0;
+    border-bottom: 0.75pt solid #999999;
+    font-size: 8.5pt;
+  }
+
+  .print-table td {
+    padding: 4pt 6pt 4pt 0;
+    border-bottom: 0.5pt solid #dddddd;
+    vertical-align: top;
+    color: #111111;
+  }
+
+  .print-col-right {
+    text-align: right !important;
+    white-space: nowrap;
+  }
+
+  .print-ing-name {
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .print-mono {
+    font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-note {
+    color: #444444;
+    font-size: 8.75pt;
+    padding-right: 0 !important;
+  }
+
+  .print-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .print-step {
+    display: flex;
+    gap: 8pt;
+    padding: 5pt 0;
+    border-bottom: 0.5pt solid #e2e2e2;
+  }
+
+  .print-step:last-child {
+    border-bottom: none;
+  }
+
+  .print-step-num {
+    width: 16pt;
+    flex-shrink: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #111111;
+  }
+
+  .print-step-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .print-step-text {
+    margin: 0;
+    font-size: 9.75pt;
+    line-height: 1.44;
+    color: #111111;
+  }
+
+  .print-step-cue {
+    margin: 2pt 0 0;
+    font-size: 8.5pt;
+    color: #444444;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12pt;
+    padding-top: 6pt;
+    border-top: 0.75pt solid #cccccc;
+    font-size: 8pt;
+    color: #555555;
+  }
+}

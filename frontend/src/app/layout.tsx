@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Andaaz Se: Cooking Audio & Video to Structured Recipe",
+  title: "SparkX : Pinch-to-Gram",
   description:
     "Convert spoken Hinglish cooking clips into timestamped recipes with gram ranges, confidence scores, and visual cues.",
 };
