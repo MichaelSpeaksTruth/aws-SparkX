@@ -172,3 +172,39 @@ def test_local_mode_and_ffmpeg_cli_args(tmp_path: Path) -> None:
     with patch("src.frame_sampler.handler.subprocess.run", side_effect=fake_run):
         res_path = extract_frame_ffmpeg(clip, 5.0, frame_out, ffmpeg_bin="ffmpeg")
         assert res_path == frame_out
+
+
+def test_s3_bucket_fallback_frames_prefix_and_jobs_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FRAMES_BUCKET", raising=False)
+    monkeypatch.setenv("S3_BUCKET", "andaaz-bucket")
+    monkeypatch.setenv("FRAMES_PREFIX", "sampled-frames")
+    monkeypatch.setenv("JOBS_TABLE", "RecipesAndJobs")
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
+
+    with mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket="andaaz-bucket")
+        s3.put_object(Bucket="andaaz-bucket", Key="raw-videos/job-99/clip.mp4", Body=b"mp4")
+
+        ddb = boto3.resource("dynamodb", region_name="us-east-1")
+        jobs_tbl = ddb.create_table(
+            TableName="RecipesAndJobs",
+            KeySchema=[{"AttributeName": "jobId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "jobId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )
+        jobs_tbl.put_item(Item={"jobId": "job-99", "status": "IMPUTING"})
+
+        out = sample_frames(
+            {
+                "jobId": "job-99",
+                "video_s3_uri": "s3://andaaz-bucket/raw-videos/job-99/clip.mp4",
+                "items": [{"id": "q1", "name": "ghee", "raw_phrase": "thoda sa", "timestamp_sec": 4.0}],
+            },
+            s3_client=s3,
+            bedrock_client=FakeBedrockSuccess(),
+            extractor=_fake_extractor,
+            dynamodb_resource=ddb,
+        )
+        assert out["items"][0]["frame_s3_uri"] == "s3://andaaz-bucket/sampled-frames/job-99/frame_00.jpg"
+        assert jobs_tbl.get_item(Key={"jobId": "job-99"})["Item"]["status"] == "SAMPLING_FRAMES"
