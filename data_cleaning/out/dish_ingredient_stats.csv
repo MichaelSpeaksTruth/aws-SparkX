@@ -1,0 +1,180 @@
+dish,ingredient,unit,p25_per_kg,median_per_kg,p75_per_kg,n_recipes
+atta halwa,cheeni,g,1666.6,1666.6,1666.6,11
+atta halwa,elaichi,g,4.38,7.08,8.56,10
+atta halwa,ghee,g,910.0,1175.42,1820.0,22
+atta halwa,paani,g,3500.0,5500.0,6500.0,12
+atta pinni,badam,g,108.0,166.67,200.0,13
+atta pinni,cheeni,g,500.0,750.0,1016.65,11
+atta pinni,elaichi,g,5.67,8.54,9.06,12
+atta pinni,ghee,g,797.19,955.0,1000.0,18
+atta pinni,kaju,g,100.0,150.0,200.0,13
+atta pinni,khoya,g,500.0,600.0,850.0,9
+atta pinni,kishmish,g,56.25,78.12,100.0,11
+badam halwa,cheeni,g,520.81,800.0,1000.0,31
+badam halwa,doodh,g,990.0,1188.24,1608.16,24
+badam halwa,elaichi,g,3.65,5.87,7.29,14
+badam halwa,ghee,g,177.73,502.78,758.33,34
+badam halwa,paani,g,855.56,1105.0,1466.91,8
+balushahi,cheeni,g,1071.41,1333.28,1602.5,39
+balushahi,dahi,g,102.16,245.0,402.0,20
+balushahi,elaichi,g,1.6,2.92,4.2,20
+balushahi,ghee,g,306.0,364.0,437.5,31
+balushahi,paani,g,608.97,875.0,961.54,23
+basundi,badam,g,8.65,10.8,12.3,16
+basundi,cheeni,g,20.31,35.42,50.0,26
+basundi,elaichi,g,0.55,1.05,2.1,29
+basundi,kaju,g,10.88,15.0,16.91,16
+basundi,milk_powder,g,11.25,30.0,90.0,11
+basundi,pista,g,3.4,4.2,6.65,7
+besan laddu,badam,g,93.75,108.0,200.0,9
+besan laddu,cheeni,g,833.3,833.3,833.3,20
+besan laddu,elaichi,g,4.24,5.12,6.67,18
+besan laddu,ghee,g,455.0,500.0,800.0,29
+besan laddu,kaju,g,106.25,140.0,186.25,6
+besan laddu,sooji,g,49.61,1000.05,1333.4,7
+chhena poda,cheeni,g,193.74,399.98,467.63,6
+gajar ka halwa,badam,g,13.2,16.03,21.01,23
+gajar ka halwa,cheeni,g,149.99,200.31,254.17,52
+gajar ka halwa,condensed_milk,g,191.25,235.33,306.49,8
+gajar ka halwa,cream,g,120.0,120.0,400.0,5
+gajar ka halwa,doodh,g,480.38,960.0,1058.22,47
+gajar ka halwa,elaichi,g,1.05,2.0,2.1,52
+gajar ka halwa,ghee,g,34.12,54.64,105.71,68
+gajar ka halwa,kaju,g,15.0,17.4,30.0,29
+gajar ka halwa,khoya,g,137.5,204.33,271.22,23
+gajar ka halwa,kishmish,g,9.38,12.52,33.33,21
+gajar ka halwa,pista,g,6.5,9.35,15.6,5
+ghevar,besan,g,17.71,30.05,60.1,15
+ghevar,cheeni,g,801.25,1001.56,1602.5,35
+ghevar,doodh,g,480.19,680.51,2283.65,38
+ghevar,elaichi,g,3.7,8.41,16.83,27
+ghevar,ghee,g,145.83,240.0,437.5,41
+ghevar,paani,g,961.54,2200.0,3201.28,32
+gulab jamun,cheeni,g,1199.95,1960.71,2400.0,21
+gulab jamun,elaichi,g,2.96,3.71,9.01,14
+gulab jamun,ghee,g,66.91,66.91,68.25,5
+gulab jamun,kaju,g,34.8,85.29,85.29,5
+gulab jamun,maida,g,100.98,117.0,152.94,15
+gulab jamun,paani,g,1424.63,2352.94,2941.18,16
+gulab jamun,paneer,g,316.25,333.33,450.0,7
+jalebi,cheeni,g,1602.5,2136.67,3205.0,33
+jalebi,dahi,g,81.73,429.09,980.77,20
+jalebi,elaichi,g,4.21,8.41,10.81,19
+jalebi,ghee,g,36.46,109.38,218.75,15
+jalebi,paani,g,1923.08,2163.46,2403.85,18
+kaju katli,cheeni,g,599.99,718.36,718.36,36
+kaju katli,doodh,g,296.34,911.03,960.0,6
+kaju katli,elaichi,g,3.64,3.77,4.2,11
+kaju katli,ghee,g,18.2,36.77,46.38,24
+kaju katli,milk_powder,g,118.32,155.0,201.64,6
+kaju katli,paani,g,400.0,431.03,431.03,17
+kalakand,cheeni,g,50.0,80.0,100.0,17
+kalakand,elaichi,g,0.25,0.43,0.81,16
+kalakand,ghee,g,8.36,15.6,24.91,8
+kalakand,paneer,g,500.0,555.56,833.33,5
+kalakand,pista,g,3.15,4.38,5.85,5
+kheer,badam,g,9.0,12.6,25.88,30
+kheer,butter,g,4.66,4.66,7.12,5
+kheer,chawal,g,28.88,49.06,57.96,10
+kheer,cheeni,g,51.04,90.0,138.88,59
+kheer,condensed_milk,g,88.97,131.29,278.91,8
+kheer,elaichi,g,0.7,1.05,1.46,55
+kheer,ghee,g,8.4,13.38,27.3,36
+kheer,gud,g,67.5,90.0,92.81,6
+kheer,kaju,g,8.7,16.5,20.83,29
+kheer,kishmish,g,9.38,13.76,18.38,18
+kheer,paani,g,166.67,333.33,500.0,9
+kheer,pista,g,3.92,7.8,14.57,14
+kheer,seviyan,g,37.5,46.67,100.0,5
+lauki ka halwa,badam,g,12.82,19.12,27.0,16
+lauki ka halwa,cheeni,g,183.33,249.99,387.48,35
+lauki ka halwa,doodh,g,550.0,1000.0,1250.0,35
+lauki ka halwa,elaichi,g,1.05,1.75,2.75,33
+lauki ka halwa,ghee,g,13.32,22.75,53.44,43
+lauki ka halwa,kaju,g,12.5,22.5,33.75,15
+lauki ka halwa,khoya,g,162.5,227.0,386.88,16
+lauki ka halwa,kishmish,g,17.5,28.12,31.25,6
+lauki ka halwa,milk_powder,g,63.75,87.5,118.75,6
+mishti doi,cheeni,g,36.46,100.0,187.49,26
+mishti doi,dahi,g,12.11,19.12,21.25,20
+mishti doi,elaichi,g,0.4,0.5,0.53,9
+mishti doi,paani,g,6.94,20.83,80.0,5
+moong dal halwa,badam,g,52.5,78.0,90.0,10
+moong dal halwa,cheeni,g,1000.0,1000.0,1000.0,24
+moong dal halwa,doodh,g,1200.05,2100.08,2400.1,16
+moong dal halwa,elaichi,g,5.25,5.25,9.5,22
+moong dal halwa,ghee,g,565.77,909.52,1092.04,34
+moong dal halwa,kaju,g,78.0,118.5,156.14,6
+moong dal halwa,khoya,g,460.0,510.02,817.51,8
+moong dal halwa,paani,g,1425.01,2400.1,3750.15,12
+motichoor laddu,cheeni,g,1249.95,1666.6,2083.25,39
+motichoor laddu,elaichi,g,4.24,7.35,10.0,26
+motichoor laddu,ghee,g,113.75,136.5,1697.92,11
+motichoor laddu,kaju,g,72.5,72.5,145.0,9
+motichoor laddu,paani,g,1500.0,2000.0,2000.0,24
+motichoor laddu,pista,g,13.21,58.5,65.0,12
+mysore pak,cheeni,g,1666.6,1666.6,2499.9,33
+mysore pak,elaichi,g,8.4,10.0,14.0,5
+mysore pak,ghee,g,1706.25,1820.0,1820.0,28
+mysore pak,paani,g,666.67,1000.0,2000.0,28
+nariyal laddu,badam,g,105.93,105.93,211.86,5
+nariyal laddu,cheeni,g,765.04,1499.94,2648.2,7
+nariyal laddu,condensed_milk,g,900.42,1600.75,1800.85,5
+nariyal laddu,elaichi,g,3.09,5.5,6.18,7
+nariyal laddu,ghee,g,36.82,53.01,100.41,8
+payasam,badam,g,12.0,12.0,12.0,5
+payasam,chawal,g,32.08,33.37,118.39,8
+payasam,cheeni,g,75.0,100.0,138.88,27
+payasam,condensed_milk,g,76.5,114.75,159.38,5
+payasam,elaichi,g,0.73,1.05,1.25,37
+payasam,ghee,g,6.32,18.96,37.92,32
+payasam,gud,g,90.0,180.0,187.5,13
+payasam,kaju,g,15.0,18.12,31.25,25
+payasam,kishmish,g,10.85,15.62,18.75,11
+payasam,paani,g,120.0,325.0,1275.0,12
+phirni,badam,g,13.2,18.0,24.0,20
+phirni,chawal,g,46.2,48.12,85.56,29
+phirni,cheeni,g,52.08,100.0,115.32,46
+phirni,elaichi,g,0.65,1.09,2.1,43
+phirni,ghee,g,4.55,4.74,11.38,10
+phirni,kaju,g,15.75,17.4,17.76,7
+phirni,pista,g,4.73,7.51,15.6,16
+phirni,sooji,g,40.0,51.25,135.63,6
+rabri,badam,g,3.6,8.47,9.0,9
+rabri,cheeni,g,36.11,50.0,51.04,19
+rabri,elaichi,g,0.73,0.8,2.1,17
+rabri,ghee,g,6.07,12.3,18.45,5
+rabri,kaju,g,6.0,11.25,16.5,5
+rasgulla,cheeni,g,149.99,199.99,254.16,32
+rasgulla,elaichi,g,0.3,0.38,0.58,12
+rasgulla,paani,g,720.0,750.0,960.0,25
+rasmalai,badam,g,6.3,7.8,8.1,7
+rasmalai,cheeni,g,100.0,165.62,322.17,40
+rasmalai,elaichi,g,0.4,0.91,1.41,28
+rasmalai,kaju,g,8.62,11.62,17.44,6
+rasmalai,milk_powder,g,21.3,37.5,77.68,8
+rasmalai,paani,g,574.64,600.0,660.0,15
+rasmalai,pista,g,5.2,6.1,9.73,12
+seviyan,badam,g,10.2,13.2,15.94,15
+seviyan,cheeni,g,51.04,72.91,100.0,23
+seviyan,elaichi,g,0.64,1.05,1.37,22
+seviyan,ghee,g,14.08,27.3,38.67,24
+seviyan,kaju,g,14.5,15.0,16.73,12
+seviyan,kishmish,g,7.03,9.77,17.19,19
+seviyan,pista,g,7.7,13.0,15.6,9
+seviyan,seviyan,g,47.5,63.1,85.75,16
+shrikhand,badam,g,11.35,18.38,22.6,6
+shrikhand,cheeni,g,100.0,102.12,185.1,15
+shrikhand,elaichi,g,1.05,1.13,2.1,21
+shrikhand,pista,g,15.34,15.77,15.93,6
+sooji halwa,badam,g,91.87,112.49,224.99,12
+sooji halwa,cheeni,g,937.42,1249.89,1249.89,45
+sooji halwa,doodh,g,1499.93,1499.93,2999.85,18
+sooji halwa,elaichi,g,5.51,9.92,13.12,40
+sooji halwa,ghee,g,554.5,682.47,1011.85,55
+sooji halwa,kaju,g,93.75,108.74,137.5,24
+sooji halwa,kishmish,g,51.17,117.18,117.18,19
+sooji halwa,paani,g,2999.85,3374.83,4499.78,26
+til laddu,elaichi,g,3.65,5.35,10.5,16
+til laddu,ghee,g,31.6,46.45,64.46,12
+til laddu,gud,g,625.0,833.33,1000.0,11
