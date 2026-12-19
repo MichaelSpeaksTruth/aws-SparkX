@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 import math
 import os
 from dataclasses import dataclass
@@ -11,6 +12,8 @@ from pathlib import Path
 from typing import Any, Optional, Protocol
 
 import boto3
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_STATS_CSV = Path("out/dish_ingredient_stats.csv")
 DEFAULT_VAGUE_CSV = Path("out/vague_word_lookup.csv")
@@ -525,11 +528,35 @@ def impute_quantities(
     return out
 
 
+def _update_job_status(
+    event: dict[str, Any],
+    status: str,
+    dynamodb_resource: Any = None,
+) -> None:
+    """Optionally update RecipesAndJobs status when JOBS_TABLE and jobId are present."""
+    table_name = os.environ.get("JOBS_TABLE", "").strip()
+    job_id = str(event.get("jobId") or event.get("job_id") or "").strip()
+    if not table_name or not job_id:
+        return
+    try:
+        ddb = dynamodb_resource or boto3.resource("dynamodb")
+        ddb.Table(table_name).update_item(
+            Key={"jobId": job_id},
+            UpdateExpression="SET #st = :s",
+            ExpressionAttributeNames={"#st": "status"},
+            ExpressionAttributeValues={":s": status},
+        )
+    except Exception as exc:
+        logger.warning("Failed to update JOBS_TABLE=%s for jobId=%s: %s", table_name, job_id, exc)
+
+
 def lambda_handler(
     event: dict[str, Any],
     context: Any = None,
     store: Optional[LookupStore] = None,
+    dynamodb_resource: Any = None,
 ) -> dict[str, Any]:
     """AWS Lambda entrypoint supporting Contract C and Manish's NLP ml_request schema."""
+    _update_job_status(event, "IMPUTING", dynamodb_resource=dynamodb_resource)
     active_store = store or _build_default_store()
     return impute_quantities(event, active_store)
