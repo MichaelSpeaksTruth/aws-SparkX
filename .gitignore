@@ -47,3 +47,15 @@ Thumbs.db
 *.swp
 *.swo
 NLP_pipeline/ingredient_aliases.csv
+
+# Next.js frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# Local agent skills and checks
+.agents/
+skills-lock.json
+.taste-skill/
