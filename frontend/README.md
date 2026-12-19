@@ -1,0 +1,85 @@
+# Andaaz Se Frontend
+
+Next.js (App Router) web application for **Andaaz Se**, converting spoken cooking audio/video clips into structured, timestamped recipes with normalized gram ranges, confidence scores, and visual cues.
+
+## Stack
+
+- Next.js 15 (App Router, static export to `out/`)
+- TypeScript (strict)
+- Tailwind CSS v4
+- `lucide-react` icons
+- Instrument Sans variable font bundled locally in `public/fonts/` (with `OFL.txt`) and loaded via `@font-face` in `src/app/globals.css`
+
+## Environment Setup
+
+Copy `.env.example` to `.env.local` and set your Amazon API Gateway base URL (no trailing slash):
+
+```env
+NEXT_PUBLIC_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com
+```
+
+`.env.local` is ignored by `.gitignore`. `src/lib/api.ts` reads `NEXT_PUBLIC_API_URL` (with fallback to `NEXT_PUBLIC_API_BASE_URL`).
+
+## Local Development
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Useful checks:
+
+```bash
+npm run typecheck
+npm run build
+```
+
+For AWS Amplify Hosting, use `npm run build` as the build command and `out` as the publish directory (static export is configured in `next.config.ts`).
+
+## Application Flow
+
+- **Upload & Pipeline Rail (`src/components/UploadPanel.tsx`)**:
+  - Accepts `.mp4`, `.mov`, `.webm`, `.mp3`, `.wav`, and `.m4a` via drag-and-drop or keyboard/click picker with native HTML5 `<video>` / `<audio>` preview.
+  - Clicking **Process Recipe**:
+    1. Calls `POST {NEXT_PUBLIC_API_URL}/upload-url` with `{ fileName, contentType }` to receive `{ jobId, uploadUrl }`.
+    2. Uploads the raw media file directly to S3 with `PUT uploadUrl`.
+    3. Polls `GET {NEXT_PUBLIC_API_URL}/recipe/{jobId}` every 3 seconds until status is `COMPLETED` or `FAILED`.
+  - Shows a 6-stage vertical tracker (`UPLOADED`, `TRANSCRIBING`, `DETECTING`, `IMPUTING`, `SAMPLING_FRAMES`, `COMPOSING`) plus inline error handling with retry.
+  - Includes **Load Demo Data** to populate the Gajar ka Halwa sample locally without calling a backend.
+
+- **Structured Recipe Output (`src/components/RecipeOutput.tsx`)**:
+  - Sticky workspace top bar (`src/components/AndaazWorkspace.tsx`) with **Hinglish | English | Hindi** toggle (sliding thumb, `ArrowLeft`/`ArrowRight` keyboard support).
+  - Live serving-size multiplier (**0.5x | 1x | 1.5x | 2x**) that rescales anchor weight, inline phrase quantities, provenance stats, summary table rows, and exported JSON.
+  - Expandable per-step statistical provenance (`p25`, `median`, sample size `n`, fixed pinch note) plus **Expand all stats / Collapse all stats**.
+  - `Verify` badges and oxblood left border on `flag_for_review: true` items (`kaju`, `kishmish`, `n=6`).
+  - Clicking any row in the ingredients summary table smoothly scrolls to its step, opens its stats, and briefly highlights the row.
+  - **Copy JSON** and **Download Recipe JSON** export the recipe at the active scale.
+
+## Data Contracts & Structure
+
+```text
+frontend/
+├── public/fonts/          # Local Instrument Sans woff2, font.css, OFL.txt
+├── src/
+│   ├── app/
+│   │   ├── globals.css    # Palette tokens, @font-face, transitions, reduced motion
+│   │   ├── layout.tsx     # Root HTML metadata and body shell
+│   │   └── page.tsx       # Opening, live workspace window, AWS pipeline ledger
+│   ├── components/
+│   │   ├── AndaazWorkspace.tsx
+│   │   ├── RecipeOutput.tsx
+│   │   └── UploadPanel.tsx
+│   ├── data/demoRecipe.ts # 1 kg Gajar ka Halwa sample dataset & pipeline stage list
+│   ├── lib/api.ts         # Presigned upload and 3-second polling client
+│   ├── lib/format.ts      # Scaling, range formatting, provenance, JSON export helpers
+│   └── types/recipe.ts    # TypeScript interfaces matching the API response schema
+├── .env.example
+├── next.config.ts         # output: "export", unoptimized images
+└── tsconfig.json
+```
+
+## Notes
+
+- The built-in Gajar ka Halwa demo uses normalized 1 kg stats (`thoda sa ghee`, `doodh`, `andaaz se cheeni`, `chutki bhar elaichi`, `kaju`, `kishmish`).
+- All transitions honor `prefers-reduced-motion: reduce`.
