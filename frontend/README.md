@@ -6,7 +6,7 @@ Top-right branding displays `SparkX / Pinch to Gram` alongside a jump link to th
 
 ## Stack
 
-- Next.js 15 (App Router, static export to `out/`)
+- Next.js 15 (App Router, `output: "standalone"` for AWS Amplify / OpenNext)
 - TypeScript (strict)
 - Tailwind CSS v4
 - `lucide-react` icons
@@ -37,7 +37,7 @@ npm run typecheck
 npm run build
 ```
 
-For AWS Amplify Hosting, use `npm run build` as the build command and `out` as the publish directory (static export is configured in `next.config.ts`).
+For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "standalone"` so the standalone bundle is generated at `.next/standalone/.next`. Add `NEXT_PUBLIC_API_URL` in **Amplify → App settings → Environment variables**.
 
 ## Application Flow
 
@@ -81,7 +81,7 @@ frontend/
 │   ├── lib/formatRecipeExport.ts # Shopping list, WhatsApp share URL, and print card title helpers
 │   └── types/recipe.ts    # TypeScript interfaces matching the API response schema
 ├── .env.example
-├── next.config.ts         # output: "export", unoptimized images
+├── next.config.ts         # output: "standalone" for Amplify / OpenNext
 └── tsconfig.json
 ```
 
