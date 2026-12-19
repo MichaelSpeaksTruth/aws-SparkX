@@ -235,3 +235,30 @@ def test_optional_split_repeated_budget_deduction() -> None:
     assert split_out[1]["high_g"] == pytest.approx(expected_rem_high)
     assert split_out[1]["best_g"] == pytest.approx(min(ghee_s.p25_per_kg, expected_rem_high))
     assert split_out[0]["best_g"] + split_out[1]["best_g"] <= split_out[0]["high_g"] + 1e-6
+
+
+def test_jobs_table_status_update_is_optional_and_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = CsvLookupStore()
+    with mock_aws():
+        ddb = boto3.resource("dynamodb", region_name="us-east-1")
+        jobs_tbl = ddb.create_table(
+            TableName="RecipesAndJobs",
+            KeySchema=[{"AttributeName": "jobId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "jobId", "AttributeType": "S"}],
+            BillingMode="PAY_PER_REQUEST",
+        )
+        jobs_tbl.put_item(Item={"jobId": "job-42", "status": "DETECTING"})
+
+        monkeypatch.setenv("JOBS_TABLE", "RecipesAndJobs")
+        out = lambda_handler(
+            {
+                "jobId": "job-42",
+                "dish": "gajar ka halwa",
+                "anchor": {"ingredient": "gajar", "quantity_g": 1000},
+                "items": [{"ingredient": "ghee", "vague_word": "thoda sa", "category": "range", "t_start": 5.0}],
+            },
+            store=store,
+            dynamodb_resource=ddb,
+        )
+        assert len(out["quantities"]) == 1
+        assert jobs_tbl.get_item(Key={"jobId": "job-42"})["Item"]["status"] == "IMPUTING"

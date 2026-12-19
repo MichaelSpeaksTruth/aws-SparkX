@@ -166,6 +166,28 @@ def describe_frame_with_bedrock(
         return None
 
 
+def _update_job_status(
+    event: dict[str, Any],
+    status: str,
+    dynamodb_resource: Any = None,
+) -> None:
+    """Optionally update RecipesAndJobs status when JOBS_TABLE and jobId are present."""
+    table_name = os.environ.get("JOBS_TABLE", "").strip()
+    job_id = str(event.get("jobId") or event.get("job_id") or "").strip()
+    if not table_name or not job_id:
+        return
+    try:
+        ddb = dynamodb_resource or boto3.resource("dynamodb")
+        ddb.Table(table_name).update_item(
+            Key={"jobId": job_id},
+            UpdateExpression="SET #st = :s",
+            ExpressionAttributeNames={"#st": "status"},
+            ExpressionAttributeValues={":s": status},
+        )
+    except Exception as exc:
+        logger.warning("Failed to update JOBS_TABLE=%s for jobId=%s: %s", table_name, job_id, exc)
+
+
 def sample_frames(
     event: dict[str, Any],
     s3_client: Any = None,
@@ -174,6 +196,7 @@ def sample_frames(
     extractor: Optional[FrameExtractor] = None,
     local_video_path: Optional[Path] = None,
     local_frames_dir: Optional[Path] = None,
+    dynamodb_resource: Any = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Sample up to 10 key frames (t_end + 0.5s) and enrich items with visual cues.
 
@@ -181,6 +204,7 @@ def sample_frames(
     fields with frame_s3_uri=None and/or visual_cue=None so the audio-only
     pipeline stays intact.
     """
+    _update_job_status(event, "SAMPLING_FRAMES", dynamodb_resource=dynamodb_resource)
     items = list(event.get("items") or [])
     if not items:
         return {"items": []}
@@ -207,7 +231,11 @@ def sample_frames(
         try:
             video_bucket, video_key = parse_s3_uri(str(event.get("video_s3_uri", "")))
             job_id = infer_job_id(event, video_key)
-            frames_bucket = os.environ.get("FRAMES_BUCKET", "").strip() or video_bucket
+            frames_bucket = (
+                os.environ.get("FRAMES_BUCKET", "").strip()
+                or os.environ.get("S3_BUCKET", "").strip()
+                or video_bucket
+            )
         except Exception as exc:
             logger.warning("Invalid video_s3_uri (%s); returning null cues", exc)
             return {
@@ -259,7 +287,8 @@ def sample_frames(
             if use_local:
                 frame_uri: Optional[str] = target_frame.as_posix()
             else:
-                s3_key = f"frames/{job_id}/{frame_name}"
+                frames_prefix = os.environ.get("FRAMES_PREFIX", "frames").strip().strip("/") or "frames"
+                s3_key = f"{frames_prefix}/{job_id}/{frame_name}"
                 try:
                     s3.put_object(
                         Bucket=frames_bucket,
@@ -291,9 +320,15 @@ def lambda_handler(
     context: Any = None,
     s3_client: Any = None,
     bedrock_client: Any = None,
+    dynamodb_resource: Any = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """AWS Lambda entrypoint for Contract E Frame Sampler."""
-    return sample_frames(event=event, s3_client=s3_client, bedrock_client=bedrock_client)
+    return sample_frames(
+        event=event,
+        s3_client=s3_client,
+        bedrock_client=bedrock_client,
+        dynamodb_resource=dynamodb_resource,
+    )
 
 
 def find_local_clip(real_dir: Path = DEFAULT_REAL_DIR) -> Optional[Path]:
