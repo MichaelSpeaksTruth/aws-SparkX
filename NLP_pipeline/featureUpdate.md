@@ -32,5 +32,5 @@
 ## Known Limits
 
 - The regex fallback may miss unseen Hinglish, spelling, and conversational variants.
-- The Bedrock adapter is optional and requires AWS credentials and model access.
+- The Bedrock adapter in this repo is legacy optional code. The final live deployment replaced Amazon Bedrock with Groq.
 - The mock ML ranges are placeholders until real recipe statistics or an ML endpoint are available.

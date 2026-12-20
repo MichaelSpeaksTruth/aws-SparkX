@@ -1,4 +1,6 @@
-# Andaaz Se NLP Pipeline
+# Pinch-to-Gram NLP Pipeline
+
+> **Final deployment note:** In the live Winter Hacks deployment (`ap-southeast-2`), Amazon Transcribe and Amazon Bedrock were replaced by **Groq** (`whisper-large-v3` for audio transcription, Groq Vision for frame cues, and Groq chat models for frontend refinement). The handlers in this folder are deployed as `andaaz-detect-agent` and `andaaz-compose-agent`.
 
 See [featureUpdate.md](featureUpdate.md) for the current capability and safety summary.
 
@@ -24,7 +26,7 @@ remain separate, and each prediction is matched back to its own transcript line
 and phrase. The final recipe keeps the transcript's original step lines and
 replaces grounded vague phrases with compact predicted ranges when available.
 
-An optional grounded structured extractor is also available:
+An optional legacy structured extractor adapter is kept in the repository (replaced by Groq in the live deployment):
 
 ```python
 from llm_extractor import bedrock_call_model, build_ml_request_llm
@@ -48,23 +50,20 @@ python3 -m pytest -q
 python3 evaluation/run_evaluation.py
 ```
 
-## AWS NLP handlers (package-ready; not deployed)
+## AWS NLP handlers (deployed as `andaaz-detect-agent` and `andaaz-compose-agent`)
 
-The NLP package begins with the **existing Transcribe JSON output**. It does
-not upload videos, start/poll Transcribe jobs, create AWS resources, or deploy
-Lambdas. The Transcribe-owning teammate must supply
-`job.transcript_s3_uri` (or `transcripts/{jobId}.json`) and `job.bucket` before
-the detect task runs.
+The NLP package starts with the **Groq Whisper transcript JSON output** written by `andaaz-transcribe` (Amazon Transcribe did not work for our Hinglish audio and was replaced by Groq `whisper-large-v3`). It does
+not upload videos, create AWS resources, or deploy Lambdas. The `andaaz-transcribe`
+Lambda writes `transcripts/{jobId}.json` (and passes transcript fields in state)
+before `detect-agent` runs.
 
 | Workflow task | Handler string | Environment | Suggested timeout / memory |
 |---|---|---|---|
-| Detect agent | `handlers.detect_handler.lambda_handler` | `S3_BUCKET`, `JOBS_TABLE` (default `RecipesAndJobs`), `EXTRACTOR` (`auto`, `regex`, or `llm`), `BEDROCK_MODEL_ID` when using LLM | 120 sec / 1024 MB |
+| Detect agent | `handlers.detect_handler.lambda_handler` | `S3_BUCKET`, `JOBS_TABLE` (default `RecipesAndJobs`), `EXTRACTOR=regex` | 120 sec / 1024 MB |
 | Compose agent | `handlers.compose_handler.lambda_handler` | `S3_BUCKET`, `JOBS_TABLE` (default `RecipesAndJobs`) | 30 sec / 512 MB |
-| Transcribe | Not included: video transcription is owned outside this NLP package | Existing Transcribe producer must write the transcript URI into `job` | Coordinate with its owner |
+| Transcribe | Owned outside this NLP package (`andaaz-transcribe`) | Uses Groq `whisper-large-v3` and writes `transcripts/{jobId}.json` | 120–150 sec / 512 MB |
 
-These are starting deployment settings, not AWS configuration performed by this
-repo. The Lambda execution role must provide the relevant S3, DynamoDB, and
-optional Bedrock permissions. Build the Python 3.12 x86_64 deployment zip with:
+The Lambda execution role must provide the required S3 and DynamoDB permissions. Build the Python 3.12 x86_64 deployment zip with:
 
 ```bash
 python3 build_lambda.py
@@ -203,7 +202,6 @@ These are small hand-labelled demo cases, not a production accuracy claim.
 - The request now preserves each ingredient addition separately. The real ML
   adapter must return one result per `to_quantify` item ID, including when
   several items have the same ingredient name.
-- The structured extractor requires a configured model caller; its Bedrock
-  adapter is optional, and the regex path remains available without AWS access.
+- The structured extractor adapter for Amazon Bedrock is legacy code only; the live deployment replaced Bedrock with Groq. The regex path runs without AWS model access.
 - Dish-specific ML statistics are limited to the supported dishes and
   ingredient combinations available in the ML branch.

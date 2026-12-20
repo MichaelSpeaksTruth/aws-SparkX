@@ -72,9 +72,10 @@ For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "stan
   - Protects against stale async responses using `AbortController` and request sequence IDs when users switch jobs, clear, or click **Re-refine**.
 
 - **Refined Recipe Output (`src/components/RecipeOutput.tsx`, `src/components/RecipePrintCard.tsx`)**:
-  - **Hinglish | English | Hindi** toggle (sliding thumb, `ArrowLeft`/`ArrowRight` keyboard support) immediately switches title, ingredient names & notes, cooking steps, visual cue labels, and chef tips with **zero extra API calls**.
-  - Compact collapsible **AI Refinements Applied** drawer showing `corrections_made`.
-  - Clean ingredients table displaying measured gram ranges at the base recipe scale (`1x`); clicking an ingredient row smoothly jumps to and highlights the matching cooking step.
+  - **Hinglish | English | Hindi** toggle (sliding thumb, `ArrowLeft`/`ArrowRight` keyboard support) immediately switches title, ingredient names & notes, cooking steps, visual cue labels, and chef tips with **zero extra API calls** while preserving the active custom scale.
+  - **Scale (`0.5x | 1x | 1.5x | 2x`)** presets plus **Customize by anchor** (dynamically selects up to 3 primary gram-measured ingredients from the loaded recipe, preferring `rawRecipe.anchor.ingredient` — zero hardcoding). Adjusting any anchor item's grams or clicking any gram-measured row's quantity pill proportionally scales the entire recipe (ingredient ranges, servings, explicit mass quantities in step prose, exports, WhatsApp share, JSON, and PDF print card) with a 1-click **Reset**.
+  - Compact collapsible **AI Refinements Applied** drawer showing `corrections_made` (clean typography, no sparkle emoji).
+  - Clicking an ingredient name smoothly jumps to and highlights the matching cooking step.
   - **Copy Ingredients**, **Copy Recipe**, **WhatsApp** share link, **Re-refine** (bypasses `localStorage` cache), and **Download PDF** (vector print card via `window.print()` with `Noto Sans Devanagari` support).
   - **JSON** modal includes **Refined** and **Raw backend** tabs for inspection and download.
 

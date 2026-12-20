@@ -390,6 +390,165 @@ export function buildWhatsAppShareUrl(formattedText: string): string {
 
 /* ── Refined Recipe Scaling & Export Helpers ── */
 
+export const MIN_SCALE_FACTOR = 0.1;
+export const MAX_SCALE_FACTOR = 20;
+
+export function clampScaleFactor(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  return Math.min(MAX_SCALE_FACTOR, Math.max(MIN_SCALE_FACTOR, value));
+}
+
+export function formatScaleFactorLabel(scale: number): string {
+  const safe = clampScaleFactor(scale);
+  const rounded = Math.round(safe * 100) / 100;
+  return `${Number.isInteger(rounded) ? rounded : rounded}x`;
+}
+
+export function getIngredientBaseGrams(
+  ingredient: Pick<RefinedIngredient, "grams"> | null | undefined
+): number | null {
+  const grams = ingredient?.grams;
+  if (!grams) return null;
+  if (isFiniteNumber(grams.mid) && grams.mid > 0) return grams.mid;
+  if (isFiniteNumber(grams.low) && isFiniteNumber(grams.high)) {
+    const avg = (grams.low + grams.high) / 2;
+    return avg > 0 ? avg : null;
+  }
+  if (isFiniteNumber(grams.low) && grams.low > 0) return grams.low;
+  if (isFiniteNumber(grams.high) && grams.high > 0) return grams.high;
+  return null;
+}
+
+export function getSmartGramStep(baseGrams: number): number {
+  if (baseGrams >= 500) return 50;
+  if (baseGrams >= 100) return 25;
+  if (baseGrams >= 30) return 10;
+  if (baseGrams >= 10) return 5;
+  return 1;
+}
+
+function normalizeMatchToken(value: string | null | undefined): string {
+  return cleanText(value)
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Dynamically detects the primary anchor ingredients for scaling with zero
+ * hardcoding. Prefers rawRecipe.anchor.ingredient when present, then fills with
+ * the heaviest non-optional gram-measured ingredients.
+ */
+export function getAnchorIngredients(
+  recipe: RefinedRecipe,
+  rawRecipe?: RecipeResponse | null,
+  maxCount = 3
+): RefinedIngredient[] {
+  const ingredients = Array.isArray(recipe?.ingredients)
+    ? recipe.ingredients
+    : [];
+  const measurable = ingredients
+    .map((item) => ({ item, base: getIngredientBaseGrams(item) }))
+    .filter(
+      (entry): entry is { item: RefinedIngredient; base: number } =>
+        entry.base !== null && entry.base > 0
+    );
+
+  if (!measurable.length) return [];
+
+  const chosen: RefinedIngredient[] = [];
+  const usedIds = new Set<string>();
+
+  const rawAnchorToken = normalizeMatchToken(rawRecipe?.anchor?.ingredient);
+  if (rawAnchorToken) {
+    const match = measurable.find(({ item }) => {
+      const candidates = [
+        normalizeMatchToken(item.name.hinglish),
+        normalizeMatchToken(item.name.english),
+        normalizeMatchToken(item.name.hindi),
+      ].filter(Boolean);
+      return candidates.some(
+        (c) => c === rawAnchorToken || c.includes(rawAnchorToken) || rawAnchorToken.includes(c)
+      );
+    });
+    if (match) {
+      chosen.push(match.item);
+      usedIds.add(match.item.id);
+    }
+  }
+
+  const remaining = measurable
+    .filter(({ item }) => !usedIds.has(item.id))
+    .sort((a, b) => {
+      if (a.item.is_optional !== b.item.is_optional) {
+        return a.item.is_optional ? 1 : -1;
+      }
+      return b.base - a.base;
+    });
+
+  for (const entry of remaining) {
+    if (chosen.length >= maxCount) break;
+    chosen.push(entry.item);
+    usedIds.add(entry.item.id);
+  }
+
+  return chosen;
+}
+
+const STEP_MASS_RANGE_RE =
+  /(\d+(?:\.\d+)?)(\s*[–-]\s*)(\d+(?:\.\d+)?)(\s*)(kg|kgs|किलोग्राम|किलो|grams|gram|gms|gm|g|ml|मिली)(?=$|[\s,.;:)!।])/gi;
+const STEP_MASS_SINGLE_RE =
+  /(\d+(?:\.\d+)?)(\s*)(kg|kgs|किलोग्राम|किलो|grams|gram|gms|gm|g|ml|मिली)(?=$|[\s,.;:)!।])/gi;
+
+function formatScaledUnitNumber(value: number, unit: string): string {
+  const lower = unit.toLowerCase();
+  const isKg = lower === "kg" || lower === "kgs" || lower === "किलो" || lower === "किलोग्राम";
+  if (isKg) {
+    const rounded = Math.round(value * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  }
+  return formatRefinedGramNumber(scaleRefinedGrams(value, 1));
+}
+
+/**
+ * Scales explicit mass/volume measurements inside step prose (e.g. "500 g",
+ * "1 kg", "100–150 g", "1000 ग्राम") without touching minutes, temperatures,
+ * or step counts.
+ */
+export function scaleStepMassQuantities(text: string, scale: number): string {
+  const safeScale = clampScaleFactor(scale);
+  if (!text || Math.abs(safeScale - 1) < 0.001) return text;
+
+  const placeholders: string[] = [];
+  const withRanges = text.replace(
+    STEP_MASS_RANGE_RE,
+    (_full, aStr: string, dash: string, bStr: string, space: string, unit: string) => {
+      const a = Number(aStr);
+      const b = Number(bStr);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return _full;
+      const out = `${formatScaledUnitNumber(a * safeScale, unit)}${dash}${formatScaledUnitNumber(b * safeScale, unit)}${space}${unit}`;
+      const token = `__MASS_RANGE_${placeholders.length}__`;
+      placeholders.push(out);
+      return token;
+    }
+  );
+
+  const withSingles = withRanges.replace(
+    STEP_MASS_SINGLE_RE,
+    (_full, nStr: string, space: string, unit: string) => {
+      const n = Number(nStr);
+      if (!Number.isFinite(n)) return _full;
+      return `${formatScaledUnitNumber(n * safeScale, unit)}${space}${unit}`;
+    }
+  );
+
+  return withSingles.replace(/__MASS_RANGE_(\d+)__/g, (_m, idxStr: string) => {
+    return placeholders[Number(idxStr)] ?? _m;
+  });
+}
+
 export function getLocalizedValue(
   localized: LocalizedText | null | undefined,
   language: LanguageMode
@@ -405,9 +564,10 @@ export function getLocalizedValue(
 
 export function scaleRefinedGrams(
   value: number,
-  multiplier: ServingMultiplier
+  multiplier: number
 ): number {
-  const scaled = value * multiplier;
+  const safe = clampScaleFactor(multiplier);
+  const scaled = value * safe;
   return scaled >= 10
     ? Math.round(scaled)
     : Math.round(scaled * 10) / 10;
@@ -421,7 +581,7 @@ export function formatRefinedGramNumber(value: number): string {
 
 export function formatRefinedIngredientQuantity(
   ingredient: Pick<RefinedIngredient, "grams" | "display_unit">,
-  multiplier: ServingMultiplier
+  multiplier: number
 ): string {
   const grams = ingredient?.grams;
   const hasLow = isFiniteNumber(grams?.low);
@@ -453,25 +613,32 @@ export function formatRefinedIngredientQuantity(
 
 export function formatScaledServings(
   servingsBase: number | null | undefined,
-  multiplier: ServingMultiplier
+  multiplier: number
 ): string | null {
   if (!isFiniteNumber(servingsBase) || servingsBase <= 0) return null;
-  const scaled = Math.round(servingsBase * multiplier * 10) / 10;
+  const scaled = Math.round(servingsBase * clampScaleFactor(multiplier) * 10) / 10;
   return Number.isInteger(scaled) ? String(scaled) : scaled.toFixed(1);
 }
 
 export function getScaledRefinedRecipeJson(
   recipe: RefinedRecipe,
-  multiplier: ServingMultiplier
-): RefinedRecipe & { serving_multiplier: ServingMultiplier } {
+  multiplier: number
+): RefinedRecipe & { serving_multiplier: number } {
+  const safeScale = clampScaleFactor(multiplier);
   const scaleOpt = (n: number | null | undefined): number | null =>
-    isFiniteNumber(n) ? scaleRefinedGrams(n, multiplier) : null;
+    isFiniteNumber(n) ? scaleRefinedGrams(n, safeScale) : null;
+
+  const scaleSteps = (steps: RefinedRecipe["steps_by_language"]["hinglish"]) =>
+    steps.map((step) => ({
+      ...step,
+      text: scaleStepMassQuantities(step.text, safeScale),
+    }));
 
   return {
     ...recipe,
-    serving_multiplier: multiplier,
+    serving_multiplier: Math.round(safeScale * 100) / 100,
     servings_base: isFiniteNumber(recipe.servings_base)
-      ? Math.round(recipe.servings_base * multiplier * 10) / 10
+      ? Math.round(recipe.servings_base * safeScale * 10) / 10
       : null,
     ingredients: recipe.ingredients.map((item) => ({
       ...item,
@@ -480,27 +647,34 @@ export function getScaledRefinedRecipeJson(
         mid: scaleOpt(item.grams?.mid),
         high: scaleOpt(item.grams?.high),
       },
-      display_unit: formatRefinedIngredientQuantity(item, multiplier),
+      display_unit: formatRefinedIngredientQuantity(item, safeScale),
     })),
+    steps_by_language: {
+      hinglish: scaleSteps(recipe.steps_by_language.hinglish),
+      english: scaleSteps(recipe.steps_by_language.english),
+      hindi: scaleSteps(recipe.steps_by_language.hindi),
+    },
   };
 }
 
 export function formatRefinedIngredientsText(
   recipe: RefinedRecipe,
-  multiplier: ServingMultiplier,
+  multiplier: number,
   language: LanguageMode
 ): string {
+  const safeScale = clampScaleFactor(multiplier);
+  const scaleLabel = formatScaleFactorLabel(safeScale);
   const title = getLocalizedValue(recipe.title, language) || "Recipe";
-  const servings = formatScaledServings(recipe.servings_base, multiplier);
+  const servings = formatScaledServings(recipe.servings_base, safeScale);
   const header = servings
-    ? `${title} (${multiplier}x · Serves ${servings})`
-    : `${title} (${multiplier}x)`;
+    ? `${title} (${scaleLabel} · Serves ${servings})`
+    : `${title} (${scaleLabel})`;
 
   const lines: string[] = [header, "---------------------------", "INGREDIENTS"];
   for (const item of recipe.ingredients) {
     const name = getLocalizedValue(item.name, language);
     if (!name) continue;
-    const qty = formatRefinedIngredientQuantity(item, multiplier);
+    const qty = formatRefinedIngredientQuantity(item, safeScale);
     const optTag = item.is_optional ? " (optional)" : "";
     const note = getLocalizedValue(item.note, language);
     const notePart = note ? ` — ${note}` : "";
@@ -511,12 +685,14 @@ export function formatRefinedIngredientsText(
 
 export function formatRefinedRecipeText(
   recipe: RefinedRecipe,
-  multiplier: ServingMultiplier,
+  multiplier: number,
   language: LanguageMode
 ): string {
+  const safeScale = clampScaleFactor(multiplier);
+  const scaleLabel = formatScaleFactorLabel(safeScale);
   const title = getLocalizedValue(recipe.title, language) || "Recipe";
-  const servings = formatScaledServings(recipe.servings_base, multiplier);
-  const metaParts: string[] = [`${multiplier}x`, formatLanguageLabel(language)];
+  const servings = formatScaledServings(recipe.servings_base, safeScale);
+  const metaParts: string[] = [scaleLabel, formatLanguageLabel(language)];
   if (servings) metaParts.push(`Serves ${servings}`);
   if (isFiniteNumber(recipe.prep_time_min)) {
     metaParts.push(`Prep ${recipe.prep_time_min} min`);
@@ -535,7 +711,7 @@ export function formatRefinedRecipeText(
   for (const item of recipe.ingredients) {
     const name = getLocalizedValue(item.name, language);
     if (!name) continue;
-    const qty = formatRefinedIngredientQuantity(item, multiplier);
+    const qty = formatRefinedIngredientQuantity(item, safeScale);
     const optTag = item.is_optional ? " (optional)" : "";
     const note = getLocalizedValue(item.note, language);
     const notePart = note ? ` — ${note}` : "";
@@ -547,7 +723,7 @@ export function formatRefinedRecipeText(
     lines.push("");
     lines.push("STEPS");
     steps.forEach((step, idx) => {
-      const text = cleanText(step.text);
+      const text = cleanText(scaleStepMassQuantities(step.text, safeScale));
       if (!text) return;
       const num = isFiniteNumber(step.order) ? step.order : idx + 1;
       const ts = isFiniteNumber(step.timestamp_sec)

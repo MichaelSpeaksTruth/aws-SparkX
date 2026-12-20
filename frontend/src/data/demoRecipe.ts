@@ -18,7 +18,7 @@ export const PIPELINE_STAGES: PipelineStageDef[] = [
   {
     id: "DETECTING",
     label: "Detecting dish and anchor weight",
-    detail: "Strands Agents on Bedrock",
+    detail: "Strands Agents",
   },
   {
     id: "IMPUTING",

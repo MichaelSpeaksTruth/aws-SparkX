@@ -13,7 +13,7 @@ Install the following tools before you begin:
 | npm | Bundled with Node.js | Installs packages from `frontend/package-lock.json`. |
 | AWS CLI | v2 | Uploads test videos to S3 and inspects CloudWatch logs and DynamoDB items. |
 | Git | 2.x or newer | Clones the repository and checks branch state. |
-| Groq API key | Valid key (`gsk_example_key` format) | Required only when testing `andaaz-transcribe` against Groq Whisper. |
+| Groq API key | Valid key (`gsk_example_key` format) | Used by `andaaz-transcribe` (`whisper-large-v3`), frame-sampler Vision cues, and frontend `/api/refine-recipe`. |
 | ffmpeg | Optional | Required only when testing local frame extraction in `data_cleaning/src/frame_sampler/handler.py`. |
 
 ## 2. Repository Clone and Directory Setup
@@ -21,7 +21,7 @@ Install the following tools before you begin:
 Clone the repository and move into the root folder:
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/MichaelSpeaksTruth/aws-SparkX.git
 cd aws-SparkX
 ```
 
@@ -257,7 +257,7 @@ Run the local mock transcript-to-recipe script with a UTF-8 text file:
 python3 tools/run_local.py path/to/transcript.txt
 ```
 
-Install the optional Bedrock extra if you plan to test structured LLM extraction locally (`boto3` is imported by the Bedrock adapter only when structured LLM extraction is used):
+Note: The live deployment replaced Amazon Bedrock with Groq. The repository keeps an optional legacy adapter (`boto3`) only for old local LLM tests:
 
 ```bash
 python3 -m pip install -e ".[bedrock]"
@@ -311,7 +311,7 @@ def add_field(name, value):
     parts.append(f"--{boundary}\r\n".encode())
     parts.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
 
-add_field("model", "whisper-large-v3-turbo")
+add_field("model", "whisper-large-v3")
 add_field("response_format", "verbose_json")
 parts.append(f"--{boundary}\r\n".encode())
 parts.append(f'Content-Disposition: form-data; name="file"; filename="{media_path.name}"\r\n'.encode())
@@ -352,13 +352,15 @@ npm install
 cp .env.example .env.local
 ```
 
-Edit `frontend/.env.local` and set your Amazon API Gateway base URL with no trailing slash:
+Edit `frontend/.env.local` and set your Amazon API Gateway base URL (no trailing slash) and Groq refinement key:
 
 ```env
 NEXT_PUBLIC_API_URL=https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
+GROQ_API_KEY=gsk_your_key_here
+GROQ_MODEL_ID=openai/gpt-oss-120b
 ```
 
-Leave `NEXT_PUBLIC_API_URL` empty if you only want to inspect the built-in Gajar ka Halwa demo via the Load Demo Data button. Do not commit `.env.local` (it is ignored by `.gitignore`).
+Set `NEXT_PUBLIC_GROQ_API_KEY` and `NEXT_PUBLIC_GROQ_MODEL_ID` only if you deploy as a static site without Next.js API routes. Leave `NEXT_PUBLIC_API_URL` empty if you only want to inspect the built-in Gajar ka Halwa demo via the Load Demo Data button. Do not commit `.env.local` (it is ignored by `.gitignore`).
 
 ### 6.2 Typecheck, Develop, and Build
 
@@ -392,9 +394,9 @@ Use AWS CLI configured for region `ap-southeast-2` and the target account (`<acc
 ### 7.1 Lambda Configuration Checklist
 
 - [ ] `andaaz-transcribe`: Runtime is Python 3.12, timeout is at least `120` to `150` seconds (because the Lambda code calls `urllib.request.urlopen(req, timeout=120)`), memory is at least `512` MB, `GROQ_API_KEY` is set, and S3 write access to `transcripts/*` on `andaaz-se-media` is enabled.
-- [ ] `andaaz-detect-agent`: Runtime is Python 3.12, handler is `handlers.detect_handler.lambda_handler`, recommended timeout `120` seconds / `1024` MB, `S3_BUCKET=andaaz-se-media`, `JOBS_TABLE=RecipesAndJobs`, `EXTRACTOR` set (`auto`, `regex`, or `llm`), and `BEDROCK_MODEL_ID` set if using Bedrock.
+- [ ] `andaaz-detect-agent`: Runtime is Python 3.12, handler is `handlers.detect_handler.lambda_handler`, recommended timeout `120` seconds / `1024` MB, `S3_BUCKET=andaaz-se-media`, `JOBS_TABLE=RecipesAndJobs`, and `EXTRACTOR=regex` (Amazon Bedrock was replaced by Groq in the live deployment).
 - [ ] `andaaz-impute`: Runtime is Python 3.12, handler matches packaged file (`impute_handler.lambda_handler` or `src.lambda_impute.handler.lambda_handler`), `USE_LOCAL_CSV` is unset or `false`, `STATS_TABLE=DishIngredientStats`, `VAGUE_TABLE=VagueWordLookup`, and `JOBS_TABLE=RecipesAndJobs`.
-- [ ] `andaaz-frame-sampler`: Runtime is Python 3.12, `S3_BUCKET=andaaz-se-media`, `JOBS_TABLE=RecipesAndJobs`, optional `BEDROCK_MODEL_ID`, and `ffmpeg` layer attached at `/opt/bin/ffmpeg` (or `FFMPEG_BIN` configured).
+- [ ] `andaaz-frame-sampler`: Runtime is Python 3.12, `S3_BUCKET=andaaz-se-media`, `JOBS_TABLE=RecipesAndJobs`, `GROQ_API_KEY` for Groq Vision cues (the older repo file still has a legacy `BEDROCK_MODEL_ID` path), and `ffmpeg` layer attached at `/opt/bin/ffmpeg` (or `FFMPEG_BIN` configured).
 - [ ] `andaaz-compose-agent`: Runtime is Python 3.12, handler is `handlers.compose_handler.lambda_handler`, recommended timeout `30` seconds / `512` MB, `S3_BUCKET=andaaz-se-media`, and `JOBS_TABLE=RecipesAndJobs`.
 - [ ] All packaged zips keep Python 3.12 compatible `rpds-py` binaries and `referencing` without `TypeVar(..., default=...)`.
 

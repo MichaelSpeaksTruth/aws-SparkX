@@ -1,5 +1,7 @@
 # Integration requests
 
+> **Historical note:** This is an early team handoff document. In the final Winter Hacks deployment, Amazon Transcribe was replaced by Groq Whisper (`whisper-large-v3`), and Amazon Bedrock was replaced by Groq. See the root [README.md](../../README.md) for the active architecture.
+
 ## Souraneel — backend and workflow
 
 - The NLP package starts **after Transcribe**; it does not start Transcribe jobs.

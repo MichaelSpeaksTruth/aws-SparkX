@@ -12,7 +12,7 @@ const INTEGRATIONS = [
     role: "Speech-to-text for Hindi and Hinglish",
   },
   {
-    name: "Strands Agents on Bedrock",
+    name: "Strands Agents",
     role: "Dish and anchor detection, multimodal frame cues, and recipe composition",
   },
   {

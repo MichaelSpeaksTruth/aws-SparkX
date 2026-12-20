@@ -3,19 +3,18 @@
 import {
   formatLanguageLabel,
   formatRefinedIngredientQuantity,
+  formatScaleFactorLabel,
   formatScaledServings,
   getLocalizedValue,
+  scaleStepMassQuantities,
 } from "@/lib/formatRecipeExport";
-import type {
-  LanguageMode,
-  RefinedRecipe,
-  ServingMultiplier,
-} from "@/types/recipe";
+import type { LanguageMode, RefinedRecipe } from "@/types/recipe";
 
 interface RecipePrintCardProps {
   recipe: RefinedRecipe;
   language: LanguageMode;
-  multiplier: ServingMultiplier;
+  scale: number;
+  scaleSourceName?: string | null;
 }
 
 const SECTION_LABELS: Record<
@@ -66,7 +65,8 @@ const SECTION_LABELS: Record<
 export function RecipePrintCard({
   recipe,
   language,
-  multiplier,
+  scale,
+  scaleSourceName,
 }: RecipePrintCardProps) {
   const labels = SECTION_LABELS[language];
   const title = getLocalizedValue(recipe.title, language) || "Recipe";
@@ -76,10 +76,13 @@ export function RecipePrintCard({
     recipe.steps_by_language.hinglish ??
     [];
   const tips = recipe.chef_tips?.[language] ?? recipe.chef_tips?.hinglish ?? [];
-  const servings = formatScaledServings(recipe.servings_base, multiplier);
+  const servings = formatScaledServings(recipe.servings_base, scale);
+  const scaleLabel = formatScaleFactorLabel(scale);
 
   const metaParts: string[] = [
-    `Scale: ${multiplier}x`,
+    scaleSourceName
+      ? `Scale: ${scaleLabel} (from ${scaleSourceName})`
+      : `Scale: ${scaleLabel}`,
     `Language: ${formatLanguageLabel(language)}`,
   ];
   if (servings) metaParts.push(`Serves: ${servings}`);
@@ -128,7 +131,7 @@ export function RecipePrintCard({
             <tbody>
               {ingredients.map((item, idx) => {
                 const name = getLocalizedValue(item.name, language) || "Ingredient";
-                const qty = formatRefinedIngredientQuantity(item, multiplier);
+                const qty = formatRefinedIngredientQuantity(item, scale);
                 const note = getLocalizedValue(item.note, language);
                 return (
                   <tr key={item.id || `${name}-${idx}`} className="print-avoid-break">
@@ -151,8 +154,9 @@ export function RecipePrintCard({
         <h2 className="print-section-title">{labels.steps}</h2>
         <ol className="print-steps">
           {steps.map((step, idx) => {
-            const text = step.text?.trim() || "";
-            if (!text) return null;
+            const rawText = step.text?.trim() || "";
+            if (!rawText) return null;
+            const text = scaleStepMassQuantities(rawText, scale);
             const num =
               typeof step.order === "number" && Number.isFinite(step.order)
                 ? step.order
@@ -194,7 +198,7 @@ export function RecipePrintCard({
       {/* Subtle Hairline Footer */}
       <footer className="print-footer">
         <span>Pinch to Gram · Measured family recipe card</span>
-        <span className="print-mono">{multiplier}x</span>
+        <span className="print-mono">{scaleLabel}</span>
       </footer>
     </article>
   );
