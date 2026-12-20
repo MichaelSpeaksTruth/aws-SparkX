@@ -2,6 +2,7 @@
 
 import { formatWeight, getStepText, scaleValue } from "@/lib/format";
 import {
+  aggregateIngredients,
   formatLanguageLabel,
   formatScaledRangeSafe,
 } from "@/lib/formatRecipeExport";
@@ -23,7 +24,7 @@ export function RecipePrintCard({
   multiplier,
 }: RecipePrintCardProps) {
   const title = recipe.dish?.trim() || "Recipe";
-  const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+  const ingredients = aggregateIngredients(recipe);
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
 
   const anchorName = recipe.anchor?.ingredient?.trim() || "";
@@ -90,7 +91,12 @@ export function RecipePrintCard({
 
               return (
                 <tr key={`${name}-${idx}`} className="print-avoid-break">
-                  <td className="print-ing-name">{name}</td>
+                  <td className="print-ing-name">
+                    {name}
+                    {item.occurrences > 1 && (
+                      <span className="print-mono"> (x{item.occurrences})</span>
+                    )}
+                  </td>
                   <td className="print-col-right print-mono">{rangeText}</td>
                   <td className="print-note">{note}</td>
                 </tr>

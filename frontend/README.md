@@ -78,7 +78,7 @@ frontend/
 │   ├── data/demoRecipe.ts # 1 kg Gajar ka Halwa sample dataset & pipeline stage list
 │   ├── lib/api.ts         # Presigned upload, 3s polling client, and normalizeRecipeResponse()
 │   ├── lib/format.ts      # Scaling, timestamp formatting, range/provenance, and JSON export helpers
-│   ├── lib/formatRecipeExport.ts # Shopping list, WhatsApp share URL, and print card title helpers
+│   ├── lib/formatRecipeExport.ts # Ingredient aggregation, shopping list, WhatsApp share URL, and print card title helpers
 │   └── types/recipe.ts    # TypeScript interfaces for both ComposeAgent and legacy/demo schemas
 ├── .env.example
 ├── next.config.ts         # output: "standalone" for Amplify / OpenNext
@@ -89,11 +89,17 @@ frontend/
 
 - The built-in Gajar ka Halwa demo uses normalized 1 kg stats (`thoda sa ghee`, `doodh`, `andaaz se cheeni`, `chutki bhar elaichi`, `kaju`, `kishmish`).
 - `normalizeRecipeResponse()` in `src/lib/api.ts` runs inside `fetchRecipeJob()` so the UI handles **both** the live `andaaz-compose-agent` schema and the legacy/demo schema without changing existing demo data:
+  - `title` fallback: uses `raw.title` when non-empty and not `"Untitled Recipe"`, otherwise formats `raw.dish?.name` or `raw.dish_name` in Title Case (preserving string `raw.dish` values like `"Gajar ka Halwa"`, with `"Untitled Recipe"` only as the final fallback)
   - `anchor.grams` → `anchor.weight_g` (finite number or `null`)
   - `ingredients[].grams.{low,mid,high}` → `low_g`, `best_g`, `high_g`
   - `ingredients[].cook_said` → `original_phrase` and `flag_for_user` → `flag_for_review`
   - `ingredients[].name` (fallback `display`, then `"Ingredient"`) and finite `confidence` (or `null`)
   - `steps[].order` → `step_number`, `steps[].timestamp_sec` → `timestamp` (`MM:SS`), and `steps[].text` → `text_hinglish`
   - Null/undefined entries in `ingredients`, `steps`, and `filled_items` are filtered out; `getScaledRecipeJson()` scales both normalized keys and raw `grams` fields when present.
+- `aggregateIngredients()` in `src/lib/formatRecipeExport.ts` deduplicates repeated transcript occurrences by normalized ingredient `name` across the UI summary table (`RecipeOutput.tsx`), printable PDF card (`RecipePrintCard.tsx`), and plain-text shopping list export (`formatShoppingListText()`):
+  - Prefers backend `ingredient_totals` when it contains valid numeric entries, while keeping phrase/confidence/flag/unit metadata from `ingredients[]`.
+  - Otherwise sums `low_g`, `best_g`, and `high_g` across resolved entries (`null` / `Unresolved` if none are resolved), keeps `flag_for_review = true` if any occurrence is flagged, takes the highest valid resolved confidence (`null` if all are unresolved), and joins unique `original_phrase` values with `", "`.
+  - Displays a compact `xN` badge only when merged from more than 1 occurrence; single-occurrence metadata (`is_fixed`, `stat_method`, `sample_size`, `stats_low_g`, `stats_high_g`, `review_note`) is preserved for `DEMO_GAJAR_HALWA`.
+- When switching to **English** or **Hindi** on a live recipe that only has `text_hinglish` (no `text_english` / `text_hindi`), `RecipeOutput.tsx` keeps falling back to `text_hinglish` and labels the view honestly with an `Original transcript` note (or per-step `Original` badge when only some steps lack translations). `DEMO_GAJAR_HALWA` continues to show real English and Hindi translations without fallback labels.
 - Rendering and export helpers (`RecipeOutput.tsx`, `RecipePrintCard.tsx`, `formatRecipeExport.ts`) gracefully handle nullable or missing backend fields (`anchor: null`, missing `steps`/`ingredients`/`filled_items`, or unresolved numeric weights/confidence), omitting unavailable metadata or showing `Unresolved` / `N/A` / `-` instead of throwing or displaying `NaN`.
 - All transitions honor `prefers-reduced-motion: reduce`.

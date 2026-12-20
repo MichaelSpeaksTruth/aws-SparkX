@@ -17,6 +17,42 @@ function toFiniteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function toTitleCase(value: string): string {
+  return value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+function resolveDishTitle(raw: Record<string, unknown>): string {
+  const rawTitle = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (rawTitle.length > 0 && rawTitle.toLowerCase() !== "untitled recipe") {
+    return rawTitle;
+  }
+
+  const dishObjName =
+    isRecord(raw.dish) && typeof raw.dish.name === "string"
+      ? raw.dish.name.trim()
+      : "";
+  if (dishObjName.length > 0) {
+    return toTitleCase(dishObjName);
+  }
+
+  const dishNameField =
+    typeof raw.dish_name === "string" ? raw.dish_name.trim() : "";
+  if (dishNameField.length > 0) {
+    return toTitleCase(dishNameField);
+  }
+
+  if (typeof raw.dish === "string" && raw.dish.trim().length > 0) {
+    return raw.dish.trim();
+  }
+
+  return "Untitled Recipe";
+}
+
 export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
   if (!isRecord(raw)) {
     return {
@@ -121,7 +157,7 @@ export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
     status: (typeof raw.status === "string"
       ? raw.status
       : "FAILED") as RecipeStatus,
-    dish: typeof raw.dish === "string" ? raw.dish : null,
+    dish: resolveDishTitle(raw),
     anchor,
     ingredients,
     steps,

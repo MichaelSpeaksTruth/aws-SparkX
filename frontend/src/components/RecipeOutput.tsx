@@ -22,6 +22,7 @@ import {
   scaleValue,
 } from "@/lib/format";
 import {
+  aggregateIngredients,
   buildPrintCardTitle,
   buildRecipeSlug,
   buildWhatsAppShareUrl,
@@ -129,15 +130,18 @@ function renderStepWithInlineHighlights(
 function findStepForIngredient(
   recipe: RecipeResponse,
   name: string,
-  originalPhrase: string
+  phrases: string[]
 ): number | null {
   const steps = Array.isArray(recipe?.steps) ? recipe.steps : [];
-  const lowerPhrase = originalPhrase.toLowerCase();
+  const lowerPhrases = new Set(
+    phrases.map((p) => p.trim().toLowerCase()).filter(Boolean)
+  );
   const lowerName = name.toLowerCase();
   const match = steps.find((step) =>
     (Array.isArray(step?.filled_items) ? step.filled_items : []).some(
       (fi) =>
-        fi?.phrase?.toLowerCase() === lowerPhrase ||
+        (typeof fi?.phrase === "string" &&
+          lowerPhrases.has(fi.phrase.trim().toLowerCase())) ||
         fi?.ingredient_name?.toLowerCase() === lowerName
     )
   );
@@ -355,13 +359,37 @@ export function RecipeOutput({
     );
   }
 
-  const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+  const ingredients = aggregateIngredients(recipe);
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
   const overallConfidence = getOverallConfidence(recipe);
   const flaggedCount = ingredients.filter((i) => Boolean(i?.flag_for_review)).length;
   const anchorInfo = getAnchorDisplay(recipe.anchor, multiplier);
   const scaledAnchor = anchorInfo?.weightLabel || "";
   const dishTitle = recipe.dish?.trim() || "Untitled Recipe";
+  const hasTranslationForStep = (
+    step: RecipeResponse["steps"] extends (infer S)[] | null | undefined ? S : never,
+    lang: LanguageMode
+  ): boolean => {
+    if (lang === "english") {
+      return typeof step?.text_english === "string" && step.text_english.trim().length > 0;
+    }
+    if (lang === "hindi") {
+      return typeof step?.text_hindi === "string" && step.text_hindi.trim().length > 0;
+    }
+    return true;
+  };
+  const missingTranslationCount =
+    language === "hinglish"
+      ? 0
+      : steps.filter((s) => !hasTranslationForStep(s, language)).length;
+  const allMissingTranslation =
+    language !== "hinglish" &&
+    steps.length > 0 &&
+    missingTranslationCount === steps.length;
+  const someMissingTranslation =
+    language !== "hinglish" &&
+    missingTranslationCount > 0 &&
+    missingTranslationCount < steps.length;
   const stepsWithStats = steps.filter(
     (s) => Array.isArray(s?.filled_items) && s.filled_items.length > 0
   );
@@ -540,11 +568,37 @@ export function RecipeOutput({
               Timestamped steps ({steps.length})
             </h3>
             <span className="text-xs text-[#676B66]">
-              {language === "hinglish"
-                ? "Hinglish transcript"
-                : language === "english"
-                  ? "English translation"
-                  : "Hindi (Devanagari)"}
+              {language === "hinglish" ? (
+                "Hinglish transcript"
+              ) : allMissingTranslation ? (
+                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  <span>{language === "english" ? "English" : "Hindi"}</span>
+                  <span aria-hidden="true" className="text-[#C5BEB2]">
+                    ·
+                  </span>
+                  <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[10px] font-medium text-[#4B4F4C]">
+                    Original transcript
+                  </span>
+                </span>
+              ) : someMissingTranslation ? (
+                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  <span>
+                    {language === "english"
+                      ? "English translation"
+                      : "Hindi (Devanagari)"}
+                  </span>
+                  <span aria-hidden="true" className="text-[#C5BEB2]">
+                    ·
+                  </span>
+                  <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[10px] font-medium text-[#4B4F4C]">
+                    Some steps show original transcript
+                  </span>
+                </span>
+              ) : language === "english" ? (
+                "English translation"
+              ) : (
+                "Hindi (Devanagari)"
+              )}
             </span>
           </div>
 
@@ -591,6 +645,11 @@ export function RecipeOutput({
                       {step?.timestamp && (
                         <span className="font-mono text-[11px] font-medium text-[#9A6017] tabular-nums">
                           {step.timestamp}
+                        </span>
+                      )}
+                      {someMissingTranslation && !hasTranslationForStep(step, language) && (
+                        <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1 py-0 text-[9px] font-medium text-[#4B4F4C] leading-tight">
+                          Original
                         </span>
                       )}
                     </div>
@@ -758,7 +817,11 @@ export function RecipeOutput({
                   const linkedStep = findStepForIngredient(
                     recipe,
                     safeName,
-                    safePhrase
+                    item.distinct_phrases.length > 0
+                      ? item.distinct_phrases
+                      : safePhrase
+                        ? [safePhrase]
+                        : []
                   );
                   const statsNote =
                     item?.is_fixed && item.stats_low_g != null && item.stats_high_g != null
@@ -791,6 +854,14 @@ export function RecipeOutput({
                           <span className="font-medium text-[#111312]">
                             {safeName}
                           </span>
+                          {item.occurrences > 1 && (
+                            <span
+                              title={`Merged from ${item.occurrences} transcript mentions`}
+                              className="inline-flex items-center rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1 py-0 font-mono text-[10px] font-medium text-[#4B4F4C] tabular-nums"
+                            >
+                              x{item.occurrences}
+                            </span>
+                          )}
                           {flagged && (
                             <span className="inline-flex items-center rounded-[2px] border border-[#DEB5B2] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-medium text-[#7E1F20]">
                               Verify
@@ -798,7 +869,7 @@ export function RecipeOutput({
                           )}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-[#4B4F4C] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-[#4B4F4C] max-w-[260px] break-words">
                         {safePhrase ? (
                           <span className="text-[#111312]">&ldquo;{safePhrase}&rdquo;</span>
                         ) : (
