@@ -64,10 +64,11 @@ For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "stan
   - Includes **Load Demo Data** to load the pre-structured `DEMO_REFINED_GAJAR_HALWA` sample instantaneously with zero API calls (clicking **Re-refine** runs a live Groq pass over `DEMO_GAJAR_HALWA`).
 
 - **Groq Recipe Refinement (`src/lib/refineRecipe.ts`, `src/lib/refineRecipePrompt.ts`, `src/app/api/refine-recipe/route.ts`)**:
-  - Runs **once** per completed `jobId` and caches the refined JSON in `localStorage` under `andaaz_refined_v1:${jobId}`.
+  - Runs **once** per completed `jobId` and caches the refined JSON in `localStorage` under `andaaz_refined_v2:${jobId}` (`version: 2`, automatically bypassing stale v1 entries).
   - Keeps raw backend transcripts and noisy ingredient estimates out of the default UI. Displays a calm `Refining recipe...` state while refining, then switches to `AI refined` (or `Using raw output` on graceful fallback).
-  - Model fallback order defaults to `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` (stops immediately on HTTP `401`).
-  - Repairs Whisper ASR drift/hallucinations, removes negated ingredients, deduplicates repeated ingredient mentions into realistic `grams: { low, mid, high }` ranges, synthesizes 6–10 actionable steps, preserves all `visual_cue` values via `source_order` / timestamp matching, and returns `hinglish`, `english`, and `hindi` in a single JSON call.
+  - Uses `max_tokens: 4096`, `temperature: 0.15`, and `response_format: { type: "json_object" }` with model fallback order `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` (stops immediately on HTTP `401`).
+  - Repairs Whisper ASR drift/hallucinations, drops non-recipe chatter, removes negated ingredients, deduplicates repeated ingredient mentions into realistic `grams: { low, mid, high }` ranges, extracts detailed step-by-step instructions from prep to garnish (typically 8–14 steps for 3–5 min recipes), preserves all `visual_cue` values via `source_order` / timestamp matching, and returns strictly separated `hinglish`, `english`, and `hindi` arrays in one JSON call.
+  - Validates completeness and language integrity (`>= 4` steps when `raw_steps.length >= 4`, exact step-count parity across all 3 languages, no Devanagari script leaks in `english`/`hinglish`, no silent Hinglish fallback into `english`/`hindi`) and automatically retries once with a stricter reminder before trying the next fallback model.
   - Protects against stale async responses using `AbortController` and request sequence IDs when users switch jobs, clear, or click **Re-refine**.
 
 - **Refined Recipe Output (`src/components/RecipeOutput.tsx`, `src/components/RecipePrintCard.tsx`)**:

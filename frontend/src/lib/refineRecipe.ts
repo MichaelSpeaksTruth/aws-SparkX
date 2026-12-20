@@ -12,10 +12,10 @@ import type {
   RefinementResult,
 } from "@/types/recipe";
 
-const CACHE_PREFIX = "andaaz_refined_v1:";
+const CACHE_PREFIX = "andaaz_refined_v2:";
 
 interface CachedRefinement {
-  version: 1;
+  version: 2;
   model: string;
   refinedAt: string;
   recipe: RefinedRecipe;
@@ -28,16 +28,19 @@ export function getRefinementCacheKey(jobId: string): string {
 function isValidRefinedRecipe(value: unknown): value is RefinedRecipe {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const r = value as Partial<RefinedRecipe>;
+  const hinglish = r.steps_by_language?.hinglish;
+  const english = r.steps_by_language?.english;
+  const hindi = r.steps_by_language?.hindi;
   return Boolean(
     r.title &&
       typeof r.title === "object" &&
       Array.isArray(r.ingredients) &&
-      r.steps_by_language &&
-      typeof r.steps_by_language === "object" &&
-      Array.isArray(r.steps_by_language.hinglish) &&
-      r.steps_by_language.hinglish.length > 0 &&
-      Array.isArray(r.steps_by_language.english) &&
-      Array.isArray(r.steps_by_language.hindi)
+      Array.isArray(hinglish) &&
+      Array.isArray(english) &&
+      Array.isArray(hindi) &&
+      hinglish.length > 0 &&
+      english.length === hinglish.length &&
+      hindi.length === hinglish.length
   );
 }
 
@@ -49,11 +52,11 @@ export function readCachedRefinement(jobId: string): CachedRefinement | null {
     const parsed = JSON.parse(raw) as Partial<CachedRefinement> | null;
     if (
       parsed &&
-      parsed.version === 1 &&
+      parsed.version === 2 &&
       isValidRefinedRecipe(parsed.recipe)
     ) {
       return {
-        version: 1,
+        version: 2,
         model: typeof parsed.model === "string" ? parsed.model : DEFAULT_GROQ_MODEL,
         refinedAt: typeof parsed.refinedAt === "string" ? parsed.refinedAt : "",
         recipe: parsed.recipe,
@@ -72,7 +75,7 @@ export function writeCachedRefinement(
 ): void {
   if (!jobId || typeof window === "undefined") return;
   try {
-    const payload: CachedRefinement = { version: 1, ...entry };
+    const payload: CachedRefinement = { version: 2, ...entry };
     window.localStorage.setItem(
       getRefinementCacheKey(jobId),
       JSON.stringify(payload)

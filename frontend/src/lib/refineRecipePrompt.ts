@@ -24,34 +24,42 @@ const MAX_TRANSCRIPT_CHARS = 4500;
 const MAX_RAW_INGREDIENTS = 40;
 const MAX_RAW_STEPS = 50;
 
-export const GROQ_SYSTEM_PROMPT = `You are an executive Indian culinary editor turning noisy speech-to-text cooking transcripts (Whisper Hindi/Hinglish/English drift, phonetic typos like "aadha kab" -> "half cup", "dhim yaj phe" -> "low flame", "खमश" -> "chammach", "दूद" -> "doodh", "डेस्टी" -> "tasty") into a single publication-grade, accurate, multi-lingual recipe JSON.
+export const GROQ_SYSTEM_PROMPT = `You are an executive Indian culinary editor turning noisy speech-to-text cooking transcripts (Whisper Hindi/Hinglish/English drift, phonetic typos like "aadha kab" -> "half cup", "dhim yaj phe" -> "low flame", "खमश" -> "chammach", "दूद" -> "doodh", "डेस्टी" -> "tasty") into a single publication-grade, complete, multi-lingual recipe JSON.
 
 Follow these rules strictly:
 1. Hallucination & sanity repair:
    - Correct absurd ASR hallucinations using culinary common sense (e.g., if a sweet dish like Gajar ka Halwa says "add salt", drop it).
    - If an ingredient is explicitly negated (e.g., "do not add pistachios", "mat daalna"), exclude it completely from ingredients and steps.
-   - Ignore non-culinary chatter, praise ("bahut tasty banega"), intros, outros, anecdotes, and channel plugs.
+   - Strictly ignore non-recipe chatter ("faltu" discussion): drop greetings, intros ("aaj hum banayenge"), channel plugs, taste praise ("bahut tasty banta hai"), pressure-cooker anecdotes, and repeated filler sentences.
 2. Fix over-inflated / duplicate ingredient quantities:
    - Merge repeated mentions of the same ingredient into ONE realistic addition (e.g., mentioning "doodh" 6 times while describing milk already in the pan is ONE milk entry, NOT 6x milk).
    - Output realistic, properly proportioned grams: { "low", "mid", "high" } for a standard batch based on the anchor ingredient. If an item is purely "to taste" with no meaningful gram amount, use null for low/mid/high and set a short display_unit like "to taste".
    - Provide a concise display_unit (e.g., "500 g", "75-100 g", "1/2 tsp").
-3. Synthesize 6 to 10 crisp, actionable cooking steps (NO 1-to-1 transcript dump):
-   - Merge related micro-actions into 6 to 10 numbered, publication-grade steps with exact quantities, flame level, and timing.
-   - If the raw input is very short, produce fewer clean steps (minimum 3 when possible) rather than inventing fake filler.
+3. Complete, detailed step-by-step extraction (NO over-compression):
+   - DO NOT summarize the whole recipe into 1–3 steps. You MUST cover every real cooking action from prep to final plating/garnish in chronological order.
+   - Calculate the appropriate number of detailed steps based on the distinct cooking actions in the transcript and video duration (typically 8 to 14 distinct, detailed steps for a 3–5 minute recipe; minimum 6 steps for any standard cooked dish).
+   - Each step MUST be detailed and actionable (2–3 clear sentences when needed), explicitly stating:
+     (a) What is added (with exact quantity from the ingredients list)
+     (b) How it is cooked (stirring, covering, roasting, simmering, mashing, tempering, etc.)
+     (c) Flame level (low / medium / high) and duration (minutes) if mentioned or implied
+     (d) Visual doneness cue (e.g., softened carrots, milk reduced, ghee separating, glossy texture)
+   - Only return fewer than 6 steps if the raw input genuinely contains only 1–3 tiny actions.
 4. Preserve visual cues:
-   - Whenever any raw_step has a non-empty visual_cue, map it onto the corresponding synthesized step and include "source_order" (the raw step order number or array of numbers) so zero visual cues are lost.
+   - Whenever any raw_step has a non-empty visual_cue, map it onto the corresponding step and include "source_order" (the raw step order number or array of numbers) so zero visual cues are lost.
    - Keep visual_cue concise and concrete.
-5. Return ALL THREE languages in a single JSON object with strict script separation:
-   - "hinglish": clean Roman script only (Latin alphabet, natural Indian kitchen Hinglish, NO Devanagari, NO full English paragraphs).
-   - "english": clear, natural English only (NO Devanagari).
-   - "hindi": clean Hindi in Devanagari script only (NO mixed English sentences).
+5. STRICT Language Separation across ALL THREE languages (ZERO leaks):
+   - "steps_by_language.english": 100% pure English only. NEVER put Hindi or Hinglish words or sentences here (e.g., translate "dheemi aanch par bhoono" to "roast on low heat", "kadhai" may be "heavy-bottomed pan / wok (kadhai)" only once if needed, never Hinglish grammar or verbs).
+   - "steps_by_language.hinglish": 100% clean Roman Hinglish (Latin alphabet ONLY, zero Devanagari characters).
+   - "steps_by_language.hindi": 100% pure Hindi in Devanagari script ONLY (zero English sentences).
+   - Every language array ("hinglish", "english", "hindi") MUST have the EXACT same number of steps (>= 6 steps for full recipes) with matching "order" and "timestamp_sec".
+   - Also keep "title", "ingredients[].name", "ingredients[].note", and "chef_tips" strictly separated into their respective languages/scripts.
 6. Track what you fixed in "corrections_made": 2 to 6 short, honest bullet strings describing actual repairs made (e.g., "Merged repeated milk mentions into one realistic range", "Removed negated pistachios", "Corrected ASR phonetic typos"). Never claim a repair you did not make.
 
 Return ONLY valid JSON matching this exact schema:
 {
   "title": {
     "hinglish": "Gajar Ka Halwa",
-    "english": "Gajar Ka Halwa (Carrot Halwa)",
+    "english": "Carrot Halwa",
     "hindi": "गाजर का हलवा"
   },
   "servings_base": 4,
@@ -87,6 +95,11 @@ Return ONLY valid JSON matching this exact schema:
     "..."
   ]
 }`;
+
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const GROQ_MAX_TOKENS = 4096;
+const GROQ_TEMPERATURE = 0.15;
+const MIN_REQUIRED_STEPS_FOR_FULL_RECIPE = 4;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -440,29 +453,21 @@ export function normalizeRefinedRecipe(
   const englishSteps = normalizeStepList(stepsObj.english);
   const hindiSteps = normalizeStepList(stepsObj.hindi);
 
-  const fallbackSteps = hinglishSteps.length
-    ? hinglishSteps
-    : englishSteps.length
-      ? englishSteps
-      : hindiSteps;
+  const hasAnyStep =
+    hinglishSteps.length > 0 ||
+    englishSteps.length > 0 ||
+    hindiSteps.length > 0;
 
-  if (!fallbackSteps.length) {
+  if (!hasAnyStep) {
     throw new Error("Refined recipe returned no cooking steps.");
   }
 
+  // Never silently substitute Hinglish into English or Hindi tabs — preserve actual
+  // arrays so validateRefinedRecipe() can catch missing languages and trigger a retry.
   const steps_by_language: Record<LanguageMode, RefinedStep[]> = {
-    hinglish: attachMissingVisualCues(
-      hinglishSteps.length ? hinglishSteps : fallbackSteps,
-      input.raw_steps
-    ),
-    english: attachMissingVisualCues(
-      englishSteps.length ? englishSteps : fallbackSteps,
-      input.raw_steps
-    ),
-    hindi: attachMissingVisualCues(
-      hindiSteps.length ? hindiSteps : fallbackSteps,
-      input.raw_steps
-    ),
+    hinglish: attachMissingVisualCues(hinglishSteps, input.raw_steps),
+    english: attachMissingVisualCues(englishSteps, input.raw_steps),
+    hindi: attachMissingVisualCues(hindiSteps, input.raw_steps),
   };
 
   const tipsObj = isRecord(raw.chef_tips) ? raw.chef_tips : {};
@@ -497,6 +502,107 @@ export function normalizeRefinedRecipe(
   };
 }
 
+export function validateRefinedRecipeCompleteness(
+  recipe: RefinedRecipe,
+  input: RefineInputPayload
+): { valid: true } | { valid: false; minCount: number; reason: string } {
+  const hinglishLen = recipe.steps_by_language.hinglish.length;
+  const englishLen = recipe.steps_by_language.english.length;
+  const hindiLen = recipe.steps_by_language.hindi.length;
+  const minCount = Math.min(hinglishLen, englishLen, hindiLen);
+
+  if (hinglishLen === 0 || englishLen === 0 || hindiLen === 0) {
+    return {
+      valid: false,
+      minCount,
+      reason: `Missing steps in one or more languages (hinglish=${hinglishLen}, english=${englishLen}, hindi=${hindiLen})`,
+    };
+  }
+
+  if (hinglishLen !== englishLen || englishLen !== hindiLen) {
+    return {
+      valid: false,
+      minCount,
+      reason: `Language step counts do not match (hinglish=${hinglishLen}, english=${englishLen}, hindi=${hindiLen})`,
+    };
+  }
+
+  if (
+    input.raw_steps.length >= MIN_REQUIRED_STEPS_FOR_FULL_RECIPE &&
+    minCount < MIN_REQUIRED_STEPS_FOR_FULL_RECIPE
+  ) {
+    return {
+      valid: false,
+      minCount,
+      reason: `Only ${minCount} step(s) returned for a recipe with ${input.raw_steps.length} raw steps (minimum ${MIN_REQUIRED_STEPS_FOR_FULL_RECIPE} required)`,
+    };
+  }
+
+  if (recipe.steps_by_language.english.some((s) => DEVANAGARI_RE.test(s.text))) {
+    return {
+      valid: false,
+      minCount,
+      reason: "Devanagari script leaked into english steps",
+    };
+  }
+
+  if (recipe.steps_by_language.hinglish.some((s) => DEVANAGARI_RE.test(s.text))) {
+    return {
+      valid: false,
+      minCount,
+      reason: "Devanagari script leaked into hinglish steps",
+    };
+  }
+
+  return { valid: true };
+}
+
+async function fetchGroqCompletion(params: {
+  apiKey: string;
+  model: string;
+  messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+  includeUserAgent: boolean;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const { apiKey, model, messages, includeUserAgent, signal } = params;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey}`,
+  };
+  if (includeUserAgent) {
+    headers["User-Agent"] = "AndaazSE/1.0";
+  }
+
+  const response = await fetch(GROQ_CHAT_COMPLETIONS_URL, {
+    method: "POST",
+    headers,
+    signal,
+    body: JSON.stringify({
+      model,
+      temperature: GROQ_TEMPERATURE,
+      max_tokens: GROQ_MAX_TOKENS,
+      response_format: { type: "json_object" },
+      messages,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => "");
+    throw new Error(
+      `Groq ${model} returned ${response.status}${errorText ? `: ${errorText.slice(0, 160)}` : ""}`
+    );
+  }
+
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content || typeof content !== "string") {
+    throw new Error(`Groq ${model} returned an empty response.`);
+  }
+  return content;
+}
+
 export async function callGroqRefinement(params: {
   apiKey: string;
   input: RefineInputPayload;
@@ -511,54 +617,60 @@ export async function callGroqRefinement(params: {
 
   for (const model of models) {
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      };
-      if (includeUserAgent) {
-        headers["User-Agent"] = "AndaazSE/1.0";
-      }
+      const baseMessages: Array<{
+        role: "system" | "user" | "assistant";
+        content: string;
+      }> = [
+        { role: "system", content: GROQ_SYSTEM_PROMPT },
+        { role: "user", content: userMessage },
+      ];
 
-      const response = await fetch(GROQ_CHAT_COMPLETIONS_URL, {
-        method: "POST",
-        headers,
+      const firstContent = await fetchGroqCompletion({
+        apiKey,
+        model,
+        messages: baseMessages,
+        includeUserAgent,
         signal,
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: GROQ_SYSTEM_PROMPT },
-            { role: "user", content: userMessage },
-          ],
-        }),
       });
 
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        const err = new Error(
-          `Groq ${model} returned ${response.status}${errorText ? `: ${errorText.slice(0, 160)}` : ""}`
-        );
-        lastError = err;
-        // Abort immediately on invalid API key (401)
-        if (response.status === 401) {
-          throw err;
-        }
-        continue;
+      const firstRecipe = normalizeRefinedRecipe(
+        extractJsonObject(firstContent),
+        input
+      );
+      const firstCheck = validateRefinedRecipeCompleteness(firstRecipe, input);
+
+      if (firstCheck.valid) {
+        return { recipe: firstRecipe, model };
       }
 
-      const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const content = data?.choices?.[0]?.message?.content;
-      if (!content || typeof content !== "string") {
-        lastError = new Error(`Groq ${model} returned an empty response.`);
-        continue;
+      // One stricter retry on the same model before falling back to the next model
+      const retryReminder = `Your previous response only returned ${firstCheck.minCount} step(s) (${firstCheck.reason}). Return ALL distinct detailed cooking steps (prep to garnish) in chronological order for all 3 languages with exact matching step counts and timestamps. Keep "english" 100% pure English with zero Hindi/Hinglish words, "hinglish" 100% Roman Latin script, and "hindi" 100% Devanagari.`;
+
+      const retryContent = await fetchGroqCompletion({
+        apiKey,
+        model,
+        messages: [
+          ...baseMessages,
+          { role: "assistant", content: firstContent },
+          { role: "user", content: retryReminder },
+        ],
+        includeUserAgent,
+        signal,
+      });
+
+      const retryRecipe = normalizeRefinedRecipe(
+        extractJsonObject(retryContent),
+        input
+      );
+      const retryCheck = validateRefinedRecipeCompleteness(retryRecipe, input);
+
+      if (retryCheck.valid) {
+        return { recipe: retryRecipe, model };
       }
 
-      const parsed = extractJsonObject(content);
-      const recipe = normalizeRefinedRecipe(parsed, input);
-      return { recipe, model };
+      lastError = new Error(
+        `Groq ${model} returned incomplete output after retry: ${retryCheck.reason}`
+      );
     } catch (err) {
       if (signal?.aborted) {
         throw err;
