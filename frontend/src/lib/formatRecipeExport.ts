@@ -1,13 +1,17 @@
 import {
   formatNumber,
+  formatTimestampSec,
   formatUnresolvedLabel,
   getStepText,
   scaleValue,
 } from "@/lib/format";
 import type {
   LanguageMode,
+  LocalizedText,
   RecipeIngredient,
   RecipeResponse,
+  RefinedIngredient,
+  RefinedRecipe,
   ServingMultiplier,
 } from "@/types/recipe";
 
@@ -382,4 +386,192 @@ export function formatShoppingListText(
 
 export function buildWhatsAppShareUrl(formattedText: string): string {
   return `https://wa.me/?text=${encodeURIComponent(formattedText)}`;
+}
+
+/* ── Refined Recipe Scaling & Export Helpers ── */
+
+export function getLocalizedValue(
+  localized: LocalizedText | null | undefined,
+  language: LanguageMode
+): string {
+  if (!localized || typeof localized !== "object") return "";
+  const hinglish = cleanText(localized.hinglish);
+  const english = cleanText(localized.english);
+  const hindi = cleanText(localized.hindi);
+  if (language === "english") return english || hinglish || hindi;
+  if (language === "hindi") return hindi || hinglish || english;
+  return hinglish || english || hindi;
+}
+
+export function scaleRefinedGrams(
+  value: number,
+  multiplier: ServingMultiplier
+): number {
+  const scaled = value * multiplier;
+  return scaled >= 10
+    ? Math.round(scaled)
+    : Math.round(scaled * 10) / 10;
+}
+
+export function formatRefinedGramNumber(value: number): string {
+  if (value >= 10) return String(Math.round(value));
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function formatRefinedIngredientQuantity(
+  ingredient: Pick<RefinedIngredient, "grams" | "display_unit">,
+  multiplier: ServingMultiplier
+): string {
+  const grams = ingredient?.grams;
+  const hasLow = isFiniteNumber(grams?.low);
+  const hasMid = isFiniteNumber(grams?.mid);
+  const hasHigh = isFiniteNumber(grams?.high);
+
+  if (hasLow && hasHigh) {
+    const low = scaleRefinedGrams(grams.low as number, multiplier);
+    const high = scaleRefinedGrams(grams.high as number, multiplier);
+    if (low === high) {
+      return `${formatRefinedGramNumber(low)} g`;
+    }
+    return `${formatRefinedGramNumber(low)}–${formatRefinedGramNumber(high)} g`;
+  }
+  if (hasMid) {
+    const mid = scaleRefinedGrams(grams.mid as number, multiplier);
+    return `${formatRefinedGramNumber(mid)} g`;
+  }
+  if (hasLow) {
+    const low = scaleRefinedGrams(grams.low as number, multiplier);
+    return `${formatRefinedGramNumber(low)} g`;
+  }
+  if (hasHigh) {
+    const high = scaleRefinedGrams(grams.high as number, multiplier);
+    return `${formatRefinedGramNumber(high)} g`;
+  }
+  return cleanText(ingredient?.display_unit) || "To taste";
+}
+
+export function formatScaledServings(
+  servingsBase: number | null | undefined,
+  multiplier: ServingMultiplier
+): string | null {
+  if (!isFiniteNumber(servingsBase) || servingsBase <= 0) return null;
+  const scaled = Math.round(servingsBase * multiplier * 10) / 10;
+  return Number.isInteger(scaled) ? String(scaled) : scaled.toFixed(1);
+}
+
+export function getScaledRefinedRecipeJson(
+  recipe: RefinedRecipe,
+  multiplier: ServingMultiplier
+): RefinedRecipe & { serving_multiplier: ServingMultiplier } {
+  const scaleOpt = (n: number | null | undefined): number | null =>
+    isFiniteNumber(n) ? scaleRefinedGrams(n, multiplier) : null;
+
+  return {
+    ...recipe,
+    serving_multiplier: multiplier,
+    servings_base: isFiniteNumber(recipe.servings_base)
+      ? Math.round(recipe.servings_base * multiplier * 10) / 10
+      : null,
+    ingredients: recipe.ingredients.map((item) => ({
+      ...item,
+      grams: {
+        low: scaleOpt(item.grams?.low),
+        mid: scaleOpt(item.grams?.mid),
+        high: scaleOpt(item.grams?.high),
+      },
+      display_unit: formatRefinedIngredientQuantity(item, multiplier),
+    })),
+  };
+}
+
+export function formatRefinedIngredientsText(
+  recipe: RefinedRecipe,
+  multiplier: ServingMultiplier,
+  language: LanguageMode
+): string {
+  const title = getLocalizedValue(recipe.title, language) || "Recipe";
+  const servings = formatScaledServings(recipe.servings_base, multiplier);
+  const header = servings
+    ? `${title} (${multiplier}x · Serves ${servings})`
+    : `${title} (${multiplier}x)`;
+
+  const lines: string[] = [header, "---------------------------", "INGREDIENTS"];
+  for (const item of recipe.ingredients) {
+    const name = getLocalizedValue(item.name, language);
+    if (!name) continue;
+    const qty = formatRefinedIngredientQuantity(item, multiplier);
+    const optTag = item.is_optional ? " (optional)" : "";
+    const note = getLocalizedValue(item.note, language);
+    const notePart = note ? ` — ${note}` : "";
+    lines.push(`- ${name}${optTag}: ${qty}${notePart}`);
+  }
+  return lines.join("\n");
+}
+
+export function formatRefinedRecipeText(
+  recipe: RefinedRecipe,
+  multiplier: ServingMultiplier,
+  language: LanguageMode
+): string {
+  const title = getLocalizedValue(recipe.title, language) || "Recipe";
+  const servings = formatScaledServings(recipe.servings_base, multiplier);
+  const metaParts: string[] = [`${multiplier}x`, formatLanguageLabel(language)];
+  if (servings) metaParts.push(`Serves ${servings}`);
+  if (isFiniteNumber(recipe.prep_time_min)) {
+    metaParts.push(`Prep ${recipe.prep_time_min} min`);
+  }
+  if (isFiniteNumber(recipe.cook_time_min)) {
+    metaParts.push(`Cook ${recipe.cook_time_min} min`);
+  }
+
+  const lines: string[] = [
+    title,
+    metaParts.join(" · "),
+    "---------------------------",
+    "INGREDIENTS",
+  ];
+
+  for (const item of recipe.ingredients) {
+    const name = getLocalizedValue(item.name, language);
+    if (!name) continue;
+    const qty = formatRefinedIngredientQuantity(item, multiplier);
+    const optTag = item.is_optional ? " (optional)" : "";
+    const note = getLocalizedValue(item.note, language);
+    const notePart = note ? ` — ${note}` : "";
+    lines.push(`- ${name}${optTag}: ${qty}${notePart}`);
+  }
+
+  const steps = recipe.steps_by_language[language] ?? recipe.steps_by_language.hinglish ?? [];
+  if (steps.length > 0) {
+    lines.push("");
+    lines.push("STEPS");
+    steps.forEach((step, idx) => {
+      const text = cleanText(step.text);
+      if (!text) return;
+      const num = isFiniteNumber(step.order) ? step.order : idx + 1;
+      const ts = isFiniteNumber(step.timestamp_sec)
+        ? ` [${formatTimestampSec(step.timestamp_sec)}]`
+        : "";
+      lines.push(`${num}.${ts} ${text}`);
+      const cue = cleanText(step.visual_cue);
+      if (cue) {
+        lines.push(`   Visual cue: ${cue}`);
+      }
+    });
+  }
+
+  const tips = recipe.chef_tips?.[language] ?? recipe.chef_tips?.hinglish ?? [];
+  if (tips.length > 0) {
+    lines.push("");
+    lines.push("CHEF TIPS");
+    for (const tip of tips) {
+      const clean = cleanText(tip);
+      if (clean) lines.push(`- ${clean}`);
+    }
+  }
+
+  lines.push("");
+  lines.push("Generated via Pinch to Gram");
+  return lines.join("\n");
 }

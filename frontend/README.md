@@ -1,6 +1,6 @@
 # Pinch to Gram Frontend
 
-Next.js (App Router) web application for **Pinch to Gram** (browser title: `SparkX : Pinch-to-Gram`), converting spoken cooking audio/video clips into structured, timestamped recipes with normalized gram ranges, confidence scores, and visual cues.
+Next.js (App Router) web application for **Pinch to Gram** (browser title: `SparkX : Pinch-to-Gram`), converting spoken cooking audio/video clips into publication-grade, multi-lingual recipes with scaled gram ranges, visual cues, and chef tips.
 
 Top-right branding displays `SparkX / Pinch to Gram` alongside a jump link to the AWS pipeline ledger.
 
@@ -10,17 +10,30 @@ Top-right branding displays `SparkX / Pinch to Gram` alongside a jump link to th
 - TypeScript (strict)
 - Tailwind CSS v4
 - `lucide-react` icons
-- Instrument Sans variable font bundled locally in `public/fonts/` (with `OFL.txt`) and loaded via `@font-face` in `src/app/globals.css`
+- Local **Instrument Sans** variable font (`public/fonts/`) + Google Fonts **Noto Sans Devanagari** for crisp Hindi rendering on screen and in PDF/print output
+- **Groq refinement layer** via server API route `POST /api/refine-recipe` (with optional client-side fallback for static hosting)
 
 ## Environment Setup
 
-Copy `.env.example` to `.env.local` and set your Amazon API Gateway base URL (no trailing slash):
+Copy `.env.example` to `.env.local` and configure:
 
 ```env
+# Amazon API Gateway base URL (no trailing slash)
 NEXT_PUBLIC_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com
+
+# Groq Refinement Layer (prefer server-side GROQ_API_KEY in SSR/standalone Amplify)
+GROQ_API_KEY=gsk_your_key_here
+GROQ_MODEL_ID=openai/gpt-oss-120b
+
+# Optional: only needed if deploying as a static site without Next.js API routes
+NEXT_PUBLIC_GROQ_API_KEY=gsk_your_key_here
+NEXT_PUBLIC_GROQ_MODEL_ID=openai/gpt-oss-120b
 ```
 
 `.env.local` is ignored by `.gitignore`. `src/lib/api.ts` reads `NEXT_PUBLIC_API_URL` (with fallback to `NEXT_PUBLIC_API_BASE_URL`).
+
+- Do **not** set `NEXT_PUBLIC_GROQ_API_KEY` on SSR/standalone Amplify deployments where `/api/refine-recipe` is active — using server-side `GROQ_API_KEY` keeps the secret out of the browser bundle.
+- If `GROQ_API_KEY` is omitted or Groq returns an error / 429, the UI does not crash: it shows a subtle `Using raw output` pill and renders the normalized raw backend recipe.
 
 ## Local Development
 
@@ -37,7 +50,7 @@ npm run typecheck
 npm run build
 ```
 
-For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "standalone"` so the standalone bundle is generated at `.next/standalone/.next`. Add `NEXT_PUBLIC_API_URL` in **Amplify → App settings → Environment variables**.
+For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "standalone"` so the standalone bundle is generated at `.next/standalone/.next`. Add `NEXT_PUBLIC_API_URL`, `GROQ_API_KEY`, and optionally `GROQ_MODEL_ID` in **Amplify → App settings → Environment variables**.
 
 ## Application Flow
 
@@ -48,58 +61,55 @@ For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "stan
     2. Uploads the raw media file directly to S3 with `PUT uploadUrl`.
     3. Polls `GET {NEXT_PUBLIC_API_URL}/recipe/{jobId}` every 3 seconds until status is `COMPLETED` or `FAILED`.
   - Shows a 6-stage vertical tracker (`UPLOADED`, `TRANSCRIBING`, `DETECTING`, `IMPUTING`, `SAMPLING_FRAMES`, `COMPOSING`) plus inline error handling with retry.
-  - Includes **Load Demo Data** to populate the Gajar ka Halwa sample locally without calling a backend.
+  - Includes **Load Demo Data** to load the pre-structured `DEMO_REFINED_GAJAR_HALWA` sample instantaneously with zero API calls (clicking **Re-refine** runs a live Groq pass over `DEMO_GAJAR_HALWA`).
 
-- **Structured Recipe Output (`src/components/RecipeOutput.tsx`)**:
-  - Sticky workspace top bar (`src/components/AndaazWorkspace.tsx`) with **Hinglish | English | Hindi** toggle (sliding thumb, `ArrowLeft`/`ArrowRight` keyboard support).
-  - Live serving-size multiplier (**0.5x | 1x | 1.5x | 2x**) that rescales anchor weight, inline phrase quantities, provenance stats, summary table rows, and exported JSON.
-  - Expandable per-step statistical provenance (`p25`, `median`, sample size `n`, fixed pinch note) plus **Expand all stats / Collapse all stats**.
-  - `Verify` badges and oxblood left border on `flag_for_review: true` items (`kaju`, `kishmish`, `n=6`).
-  - Clicking any row in the ingredients summary table smoothly scrolls to its step, opens its stats, and briefly highlights the row.
-  - **Copy Shopping List** copies a WhatsApp/Notes-ready plain-text recipe at the active scale (with an adjoining **WhatsApp** share link).
-  - **Download Recipe Card (PDF)** prints a clean, vector 1-page recipe card via `window.print()` and `@media print` (`src/components/RecipePrintCard.tsx`), with all app chrome hidden.
-  - **Raw JSON** opens a minimal modal to copy or download the scaled JSON payload.
+- **Groq Recipe Refinement (`src/lib/refineRecipe.ts`, `src/lib/refineRecipePrompt.ts`, `src/app/api/refine-recipe/route.ts`)**:
+  - Runs **once** per completed `jobId` and caches the refined JSON in `localStorage` under `andaaz_refined_v1:${jobId}`.
+  - Keeps raw backend transcripts and noisy ingredient estimates out of the default UI. Displays a calm `Refining recipe...` state while refining, then switches to `AI refined` (or `Using raw output` on graceful fallback).
+  - Model fallback order defaults to `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` (stops immediately on HTTP `401`).
+  - Repairs Whisper ASR drift/hallucinations, removes negated ingredients, deduplicates repeated ingredient mentions into realistic `grams: { low, mid, high }` ranges, synthesizes 6–10 actionable steps, preserves all `visual_cue` values via `source_order` / timestamp matching, and returns `hinglish`, `english`, and `hindi` in a single JSON call.
+  - Protects against stale async responses using `AbortController` and request sequence IDs when users switch jobs, clear, or click **Re-refine**.
+
+- **Refined Recipe Output (`src/components/RecipeOutput.tsx`, `src/components/RecipePrintCard.tsx`)**:
+  - **Hinglish | English | Hindi** toggle (sliding thumb, `ArrowLeft`/`ArrowRight` keyboard support) immediately switches title, ingredient names & notes, cooking steps, visual cue labels, and chef tips with **zero extra API calls**.
+  - **0.5x | 1x | 1.5x | 2x** scale toggle dynamically multiplies `grams.low`/`mid`/`high` (rounded to whole grams for `>= 10 g`, 1 decimal for `< 10 g`) and updates servings (`servings_base * scale`), exports, and PDF table values identically.
+  - Compact collapsible **AI Refinements Applied** drawer showing `corrections_made`.
+  - Clickable ingredient rows jump smoothly to the matching cooking step and highlight it.
+  - **Copy Ingredients**, **Copy Recipe**, **WhatsApp** share link, **Re-refine** (bypasses `localStorage` cache), and **Download PDF** (vector print card via `window.print()` with `Noto Sans Devanagari` support).
+  - **JSON** modal includes **Refined** and **Raw backend** tabs for inspection and download.
 
 ## Data Contracts & Structure
 
 ```text
 frontend/
-├── public/fonts/          # Local Instrument Sans woff2, font.css, OFL.txt
+├── public/fonts/                 # Local Instrument Sans woff2, font.css, OFL.txt
 ├── src/
 │   ├── app/
-│   │   ├── globals.css    # Palette tokens, @font-face, transitions, reduced motion
-│   │   ├── layout.tsx     # Root HTML metadata and body shell
-│   │   └── page.tsx       # Opening, live workspace window, AWS pipeline ledger
+│   │   ├── api/refine-recipe/
+│   │   │   └── route.ts          # Server POST /api/refine-recipe handler (keeps GROQ_API_KEY private)
+│   │   ├── globals.css           # Palette tokens, @font-face, Devanagari & print styles, reduced motion
+│   │   ├── layout.tsx            # Root metadata and Google Fonts Noto Sans Devanagari link
+│   │   └── page.tsx              # Opening, live workspace window, AWS pipeline ledger
 │   ├── components/
-│   │   ├── AndaazWorkspace.tsx
-│   │   ├── RecipeOutput.tsx
-│   │   ├── RecipePrintCard.tsx
-│   │   └── UploadPanel.tsx
-│   ├── data/demoRecipe.ts # 1 kg Gajar ka Halwa sample dataset & pipeline stage list
-│   ├── lib/api.ts         # Presigned upload, 3s polling client, and normalizeRecipeResponse()
-│   ├── lib/format.ts      # Scaling, timestamp formatting, range/provenance, and JSON export helpers
-│   ├── lib/formatRecipeExport.ts # Ingredient aggregation, shopping list, WhatsApp share URL, and print card title helpers
-│   └── types/recipe.ts    # TypeScript interfaces for both ComposeAgent and legacy/demo schemas
+│   │   ├── AndaazWorkspace.tsx   # Job polling, refinement orchestration, caching & abort handling
+│   │   ├── RecipeOutput.tsx      # Refined recipe UI, toggles, AI refinements drawer, copy/share/JSON modal
+│   │   ├── RecipePrintCard.tsx   # Vector print card for PDF export (Hinglish/English/Hindi + chef tips)
+│   │   └── UploadPanel.tsx       # Media picker, 25-min duration guard, presigned upload, 6-stage tracker
+│   ├── data/demoRecipe.ts        # DEMO_GAJAR_HALWA raw sample & DEMO_REFINED_GAJAR_HALWA curated card
+│   ├── lib/
+│   │   ├── api.ts                # Presigned upload, 3s polling client, and normalizeRecipeResponse()
+│   │   ├── format.ts             # Legacy/raw scaling, timestamp formatting, provenance, JSON helpers
+│   │   ├── formatRecipeExport.ts # Refined scaling/rounding, servings, Copy/WhatsApp formatters, raw aggregation
+│   │   ├── refineRecipe.ts       # localStorage cache, API route call, static fallback, raw-to-refined adapter
+│   │   └── refineRecipePrompt.ts # Shared system prompt, payload compaction, JSON parser, visual-cue backfill
+│   └── types/recipe.ts           # Raw backend and Groq-refined multi-lingual TypeScript interfaces
 ├── .env.example
-├── next.config.ts         # output: "standalone" for Amplify / OpenNext
+├── next.config.ts                # output: "standalone" for Amplify / OpenNext
 └── tsconfig.json
 ```
 
 ## Notes
 
-- The built-in Gajar ka Halwa demo uses normalized 1 kg stats (`thoda sa ghee`, `doodh`, `andaaz se cheeni`, `chutki bhar elaichi`, `kaju`, `kishmish`).
-- `normalizeRecipeResponse()` in `src/lib/api.ts` runs inside `fetchRecipeJob()` so the UI handles **both** the live `andaaz-compose-agent` schema and the legacy/demo schema without changing existing demo data:
-  - `title` fallback: uses `raw.title` when non-empty and not `"Untitled Recipe"`, otherwise formats `raw.dish?.name` or `raw.dish_name` in Title Case (preserving string `raw.dish` values like `"Gajar ka Halwa"`, with `"Untitled Recipe"` only as the final fallback)
-  - `anchor.grams` → `anchor.weight_g` (finite number or `null`)
-  - `ingredients[].grams.{low,mid,high}` → `low_g`, `best_g`, `high_g`
-  - `ingredients[].cook_said` → `original_phrase` and `flag_for_user` → `flag_for_review`
-  - `ingredients[].name` (fallback `display`, then `"Ingredient"`) and finite `confidence` (or `null`)
-  - `steps[].order` → `step_number`, `steps[].timestamp_sec` → `timestamp` (`MM:SS`), `steps[].text` → `text_hinglish`, and non-empty `visual_cue` (fallback `cue`, else `null`), `frame_url`, and `frame_s3_uri` are passed through safely
-  - Null/undefined entries in `ingredients`, `steps`, and `filled_items` are filtered out; `getScaledRecipeJson()` scales both normalized keys and raw `grams` fields when present.
-- `aggregateIngredients()` in `src/lib/formatRecipeExport.ts` deduplicates repeated transcript occurrences by normalized ingredient `name` across the UI summary table (`RecipeOutput.tsx`), printable PDF card (`RecipePrintCard.tsx`), and plain-text shopping list export (`formatShoppingListText()`):
-  - Prefers backend `ingredient_totals` when it contains valid numeric entries, while keeping phrase/confidence/flag/unit metadata from `ingredients[]`.
-  - Otherwise sums `low_g`, `best_g`, and `high_g` across resolved entries (`null` / `Unresolved` if none are resolved), keeps `flag_for_review = true` if any occurrence is flagged, takes the highest valid resolved confidence (`null` if all are unresolved), and joins unique `original_phrase` values with `", "`.
-  - Displays a compact `xN` badge only when merged from more than 1 occurrence; single-occurrence metadata (`is_fixed`, `stat_method`, `sample_size`, `stats_low_g`, `stats_high_g`, `review_note`) is preserved for `DEMO_GAJAR_HALWA`.
-- When switching to **English** or **Hindi** on a live recipe that only has `text_hinglish` (no `text_english` / `text_hindi`), `RecipeOutput.tsx` keeps falling back to `text_hinglish` and labels the view honestly with an `Original transcript` note (or per-step `Original` badge when only some steps lack translations). `DEMO_GAJAR_HALWA` continues to show real English and Hindi translations without fallback labels.
-- Rendering and export helpers (`format.ts`, `RecipeOutput.tsx`, `RecipePrintCard.tsx`, `formatRecipeExport.ts`) gracefully handle nullable or missing backend fields (`anchor: null`, missing `steps`/`ingredients`/`filled_items`, whitespace-only `visual_cue`, or unresolved numeric weights/confidence), omitting unavailable metadata or showing `N/A` / `-` instead of throwing or displaying `NaN`. For unresolved weights (`low_g`, `best_g`, and `high_g` all `null`), `formatUnresolvedLabel()` returns `"To taste"` only for seasonings (`namak`, `salt`, `mirch`, `chilli`, `chili`, `lal_mirch`, `kali_mirch`, `elaichi`, `cardamom`, `cheeni`, `sugar`, `haldi`, `turmeric`, `jeera`, `cumin`, `hing`, `ajwain`, `masala`, `garam_masala`, `chat_masala`) and `"As needed (check video)"` for all other ingredients.
+- `normalizeRecipeResponse()` in `src/lib/api.ts` preserves compatibility with both the live `andaaz-compose-agent` schema and legacy/demo payloads, and captures `raw_transcript` / `transcript` / `full_transcript` when present so Groq receives the full spoken transcript.
+- When `localStorage` already holds a cached refinement for `DEMO_GAJAR_HALWA.jobId` (from a prior **Re-refine** click), **Load Demo Data** reuses it; otherwise it displays `DEMO_REFINED_GAJAR_HALWA` immediately with zero network calls.
 - All transitions honor `prefers-reduced-motion: reduce`.

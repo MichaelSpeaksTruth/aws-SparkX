@@ -1,18 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEMO_GAJAR_HALWA } from "@/data/demoRecipe";
+import {
+  DEMO_GAJAR_HALWA,
+  DEMO_REFINED_GAJAR_HALWA,
+} from "@/data/demoRecipe";
 import {
   fetchRecipeJob,
   requestUploadUrl,
   uploadFileToPresignedUrl,
 } from "@/lib/api";
+import {
+  buildFallbackRefinedRecipe,
+  readCachedRefinement,
+  refineRecipe,
+} from "@/lib/refineRecipe";
 import { RecipeOutput } from "@/components/RecipeOutput";
 import { UploadPanel, type UploadPhase } from "@/components/UploadPanel";
 import type {
   LanguageMode,
   RecipeResponse,
   RecipeStatus,
+  RefinedRecipe,
+  RefinementStatus,
   ServingMultiplier,
 } from "@/types/recipe";
 
@@ -24,18 +34,30 @@ const LANGUAGES: { id: LanguageMode; label: string }[] = [
 
 const POLL_INTERVAL_MS = 3000;
 
+interface RefinementMeta {
+  model?: string;
+  refinedAt?: string;
+  fallbackReason?: string;
+}
+
 export function AndaazWorkspace() {
   const [language, setLanguage] = useState<LanguageMode>("hinglish");
   const [multiplier, setMultiplier] = useState<ServingMultiplier>(1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [pipelineStatus, setPipelineStatus] = useState<RecipeStatus | null>(null);
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>("idle");
-  const [recipe, setRecipe] = useState<RecipeResponse | null>(null);
+  const [rawRecipe, setRawRecipe] = useState<RecipeResponse | null>(null);
+  const [refinedRecipe, setRefinedRecipe] = useState<RefinedRecipe | null>(null);
+  const [refinementStatus, setRefinementStatus] =
+    useState<RefinementStatus>("idle");
+  const [refinementMeta, setRefinementMeta] = useState<RefinementMeta>({});
   const [isDemoActive, setIsDemoActive] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
   const pollTimerRef = useRef<number | null>(null);
+  const refineAbortRef = useRef<AbortController | null>(null);
+  const refineRequestIdRef = useRef(0);
   const mountedRef = useRef(true);
 
   const stopPolling = useCallback(() => {
@@ -45,23 +67,100 @@ export function AndaazWorkspace() {
     }
   }, []);
 
+  const cancelRefinement = useCallback(() => {
+    refineRequestIdRef.current += 1;
+    if (refineAbortRef.current) {
+      refineAbortRef.current.abort();
+      refineAbortRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       stopPolling();
+      cancelRefinement();
     };
-  }, [stopPolling]);
+  }, [cancelRefinement, stopPolling]);
+
+  const runRefinement = useCallback(
+    async (source: RecipeResponse, forceRefresh = false) => {
+      cancelRefinement();
+      const requestId = refineRequestIdRef.current;
+      const controller = new AbortController();
+      refineAbortRef.current = controller;
+
+      setRefinementStatus("refining");
+      setRefinementMeta({});
+
+      try {
+        const result = await refineRecipe(source, {
+          forceRefresh,
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || refineRequestIdRef.current !== requestId) {
+          return;
+        }
+        setRefinedRecipe(result.recipe);
+        setRefinementStatus(result.status);
+        setRefinementMeta({
+          model: result.model,
+          refinedAt: result.refinedAt,
+          fallbackReason: result.fallbackReason,
+        });
+      } catch (err) {
+        if (
+          controller.signal.aborted ||
+          !mountedRef.current ||
+          refineRequestIdRef.current !== requestId
+        ) {
+          return;
+        }
+        setRefinedRecipe((prev) => prev ?? buildFallbackRefinedRecipe(source));
+        setRefinementStatus("raw_fallback");
+        setRefinementMeta({
+          fallbackReason:
+            err instanceof Error ? err.message : "Refinement failed.",
+        });
+      } finally {
+        if (refineAbortRef.current === controller) {
+          refineAbortRef.current = null;
+        }
+      }
+    },
+    [cancelRefinement]
+  );
 
   const handleLoadDemo = useCallback(() => {
     stopPolling();
+    cancelRefinement();
     setErrorMessage(null);
     setUploadPhase("idle");
     setActiveJobId(DEMO_GAJAR_HALWA.jobId);
     setPipelineStatus("COMPLETED");
-    setRecipe(DEMO_GAJAR_HALWA);
+    setRawRecipe(DEMO_GAJAR_HALWA);
     setIsDemoActive(true);
-  }, [stopPolling]);
+
+    const cached = readCachedRefinement(DEMO_GAJAR_HALWA.jobId);
+    if (cached) {
+      setRefinedRecipe(cached.recipe);
+      setRefinementStatus("cached");
+      setRefinementMeta({
+        model: cached.model,
+        refinedAt: cached.refinedAt,
+      });
+    } else {
+      setRefinedRecipe(DEMO_REFINED_GAJAR_HALWA);
+      setRefinementStatus("demo");
+      setRefinementMeta({});
+    }
+  }, [cancelRefinement, stopPolling]);
+
+  const handleRerefine = useCallback(() => {
+    if (!rawRecipe || refinementStatus === "refining") return;
+    void runRefinement(rawRecipe, true);
+  }, [rawRecipe, refinementStatus, runRefinement]);
 
   const pollJob = useCallback(
     async (jobId: string) => {
@@ -74,9 +173,11 @@ export function AndaazWorkspace() {
         setIsDemoActive(false);
 
         if (result.status === "COMPLETED") {
-          setRecipe(result);
+          setRawRecipe(result);
+          setRefinedRecipe(null);
           setUploadPhase("idle");
           stopPolling();
+          void runRefinement(result, false);
           return;
         }
 
@@ -105,15 +206,19 @@ export function AndaazWorkspace() {
         stopPolling();
       }
     },
-    [stopPolling]
+    [runRefinement, stopPolling]
   );
 
   const handleProcess = useCallback(async () => {
     if (!selectedFile) return;
     stopPolling();
+    cancelRefinement();
     setErrorMessage(null);
     setIsDemoActive(false);
-    setRecipe(null);
+    setRawRecipe(null);
+    setRefinedRecipe(null);
+    setRefinementStatus("idle");
+    setRefinementMeta({});
     setPipelineStatus(null);
     setUploadPhase("requesting-url");
 
@@ -143,7 +248,7 @@ export function AndaazWorkspace() {
       setUploadPhase("idle");
       setPipelineStatus((prev) => (prev ? "FAILED" : null));
     }
-  }, [pollJob, selectedFile, stopPolling]);
+  }, [cancelRefinement, pollJob, selectedFile, stopPolling]);
 
   const handleSelectFile = useCallback(
     (file: File | null) => {
@@ -161,7 +266,11 @@ export function AndaazWorkspace() {
 
   const handleClearRecipe = useCallback(() => {
     stopPolling();
-    setRecipe(null);
+    cancelRefinement();
+    setRawRecipe(null);
+    setRefinedRecipe(null);
+    setRefinementStatus("idle");
+    setRefinementMeta({});
     setIsDemoActive(false);
     setErrorMessage(null);
     setUploadPhase("idle");
@@ -170,7 +279,7 @@ export function AndaazWorkspace() {
       setPipelineStatus(null);
       setActiveJobId(null);
     }
-  }, [selectedFile, stopPolling]);
+  }, [cancelRefinement, selectedFile, stopPolling]);
 
   const activeLangIndex = LANGUAGES.findIndex((l) => l.id === language);
 
@@ -178,7 +287,8 @@ export function AndaazWorkspace() {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
     const delta = e.key === "ArrowRight" ? 1 : -1;
-    const nextIdx = (activeLangIndex + delta + LANGUAGES.length) % LANGUAGES.length;
+    const nextIdx =
+      (activeLangIndex + delta + LANGUAGES.length) % LANGUAGES.length;
     setLanguage(LANGUAGES[nextIdx].id);
   }
 
@@ -203,7 +313,7 @@ export function AndaazWorkspace() {
         {/* Language Toggle Pill with smooth sliding obsidian thumb */}
         <div
           role="radiogroup"
-          aria-label="Transcript language"
+          aria-label="Recipe language"
           onKeyDown={handleLanguageKeyDown}
           className="relative grid grid-cols-3 rounded-[4px] border border-[#C7C0B3] bg-[#E5E1D9] p-0.5 min-w-[216px]"
         >
@@ -252,11 +362,16 @@ export function AndaazWorkspace() {
           activeJobId={activeJobId}
         />
         <RecipeOutput
-          recipe={recipe}
+          rawRecipe={rawRecipe}
+          refinedRecipe={refinedRecipe}
+          refinementStatus={refinementStatus}
+          refinementModel={refinementMeta.model}
+          fallbackReason={refinementMeta.fallbackReason}
           language={language}
           multiplier={multiplier}
           onMultiplierChange={setMultiplier}
           onLoadDemo={handleLoadDemo}
+          onRerefine={handleRerefine}
           onClear={handleClearRecipe}
           isDemoActive={isDemoActive}
         />

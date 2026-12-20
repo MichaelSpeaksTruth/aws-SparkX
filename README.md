@@ -223,7 +223,7 @@ aws-SparkX/
 │
 └── frontend/
     ├── README.md                           Frontend development and deployment notes.
-    ├── .env.example                        Template defining NEXT_PUBLIC_API_URL.
+    ├── .env.example                        Template defining NEXT_PUBLIC_API_URL and Groq refinement variables.
     ├── next.config.ts                      Sets output: "standalone" for AWS Amplify OpenNext.
     ├── package.json                        Next.js 15, React 19, Tailwind CSS v4, lucide-react, TypeScript 5.8.
     ├── package-lock.json                   Locked npm dependency tree.
@@ -232,22 +232,25 @@ aws-SparkX/
     ├── public/fonts/                       Local Instrument Sans font (latin.woff2, font.css, OFL.txt).
     └── src/
         ├── app/
-        │   ├── globals.css                 Design tokens, font-face declaration, print and motion rules.
-        │   ├── layout.tsx                  Root layout and page title metadata.
+        │   ├── api/refine-recipe/route.ts  Server POST /api/refine-recipe handler calling Groq with fallback models.
+        │   ├── globals.css                 Design tokens, font-face declaration, Devanagari print and motion rules.
+        │   ├── layout.tsx                  Root layout, page title metadata, and Noto Sans Devanagari font link.
         │   └── page.tsx                    Main page hosting workspace and AWS pipeline summary.
         ├── components/
-        │   ├── AndaazWorkspace.tsx         Two-column workspace and top bar controls.
+        │   ├── AndaazWorkspace.tsx         Two-column workspace, polling, Groq refinement state, and cache/abort control.
         │   ├── UploadPanel.tsx             Media picker, 25-minute guard, presigned upload, 6-stage tracker.
-        │   ├── RecipeOutput.tsx            Null-safe recipe steps, stats provenance, and ingredients table.
-        │   └── RecipePrintCard.tsx         Print layout for PDF export via window.print().
+        │   ├── RecipeOutput.tsx            Refined multi-lingual recipe card, AI refinements drawer, copy/share/JSON modal.
+        │   └── RecipePrintCard.tsx         Print layout for PDF export via window.print() (with Devanagari support).
         ├── data/
-        │   └── demoRecipe.ts               Built-in 1 kg Gajar ka Halwa sample recipe and stage definitions.
+        │   └── demoRecipe.ts               Gajar ka Halwa raw sample, curated refined sample, and stage definitions.
         ├── lib/
         │   ├── api.ts                      Presigned upload, polling client, and normalizeRecipeResponse() schema adapter.
         │   ├── format.ts                   Null-safe scaling, MM:SS timestamps, weight formatting, provenance, and JSON export.
-        │   └── formatRecipeExport.ts       Ingredient aggregation, shopping list, WhatsApp share URL, and print title helpers.
+        │   ├── formatRecipeExport.ts       Refined gram scaling, servings, Copy/WhatsApp exporters, and raw aggregation.
+        │   ├── refineRecipe.ts             localStorage cache (andaaz_refined_v1:*), API route caller, and raw fallback adapter.
+        │   └── refineRecipePrompt.ts       Groq prompt, compact payload builder, model fallback, and visual-cue backfill.
         └── types/
-            └── recipe.ts                   TypeScript interfaces for both ComposeAgent and legacy/demo schemas.
+            └── recipe.ts                   TypeScript interfaces for raw backend and Groq-refined multi-lingual schemas.
 ```
 
 Note: `data_cleaning/` currently has tracked `.pyc` files under `__pycache__/` from earlier commits. Add no new bytecode files to commits; `.gitignore` already excludes them.
@@ -351,7 +354,8 @@ The frontend is a Next.js 15 App Router application deployed to AWS Amplify usin
 - **Upload and duration guard (`UploadPanel.tsx`):** Accepts `.mp4`, `.webm`, `.mp3`, `.wav`, and `.m4a` files up to 25 minutes (1500 seconds), verified locally via an off-DOM media metadata probe before upload. Shows a native preview and a 6-stage progress rail (`UPLOADED`, `TRANSCRIBING`, `DETECTING`, `IMPUTING`, `SAMPLING_FRAMES`, `COMPOSING`).
 - **API client and schema normalization (`src/lib/api.ts`):** Calls `POST {NEXT_PUBLIC_API_URL}/upload-url` (with null-response guard), uploads media directly to S3 with `PUT uploadUrl`, and polls `GET {NEXT_PUBLIC_API_URL}/recipe/{jobId}` every 3 seconds until status is `COMPLETED` or `FAILED`. Runs `normalizeRecipeResponse()` on every API response to map live `andaaz-compose-agent` fields (`title`/`dish.name`/`dish_name`, `anchor.grams`, `ingredients[].grams.{low,mid,high}`, `cook_said`, `flag_for_user`, `steps[].{order,timestamp_sec,text}`) into the UI shape while preserving legacy/demo fields.
 - **Null-safe rendering and deduplicated summaries (`src/types/recipe.ts`, `src/lib/format.ts`, `RecipeOutput.tsx`, `RecipePrintCard.tsx`, `formatRecipeExport.ts`):** Supports both schemas, treats `anchor` as nullable (`RecipeAnchor | null`), filters null/undefined entries out of `ingredients`, `steps`, and `filled_items`, formats `timestamp_sec` as `MM:SS`, and scales both normalized (`weight_g`, `low_g`, `best_g`, `high_g`) and raw `grams` fields in `getScaledRecipeJson()`. Shares `aggregateIngredients()` across the UI summary table, PDF print card, and shopping list export (preferring backend `ingredient_totals` when numeric entries exist, otherwise summing resolved occurrences, preserving review flags and highest valid confidence, joining unique phrases, and showing an `xN` badge for merged rows). Uses `formatUnresolvedLabel()` to reserve `"To taste"` for unresolved seasonings while showing `"As needed (check video)"` for other unresolved ingredients (and `N/A` / `-` for missing metadata) instead of throwing runtime errors.
-- **Controls and exports:** Provides Hinglish, English, and Hindi view toggle (honestly showing an `Original transcript` note when a live recipe lacks `text_english` or `text_hindi` and falls back to `text_hinglish`), serving-size multiplier (`0.5x`, `1x`, `1.5x`, `2x`), expandable statistical provenance, plain-text shopping list copy, WhatsApp share link, raw JSON modal, and PDF print layout via `RecipePrintCard.tsx`.
+- **Groq multi-lingual refinement layer (`src/app/api/refine-recipe/route.ts`, `src/lib/refineRecipe.ts`, `src/lib/refineRecipePrompt.ts`):** Runs once per completed `jobId` and caches the result in `localStorage` under `andaaz_refined_v1:${jobId}`. Prefers the server-side `/api/refine-recipe` route (`GROQ_API_KEY`, model fallback `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b`), with optional client-side fallback via `NEXT_PUBLIC_GROQ_API_KEY` for static hosting. Repairs Whisper ASR drift/hallucinations, removes negated ingredients, merges duplicate ingredient mentions into realistic `grams: { low, mid, high }` ranges, synthesizes 6–10 crisp steps, preserves `visual_cue` values via `source_order` / timestamp matching, and returns `hinglish`, `english`, and `hindi` in a single JSON call. Gracefully falls back to normalized raw backend data (`Using raw output` pill) when keys are missing or Groq errors.
+- **Controls, scaling, and exports (`RecipeOutput.tsx`, `RecipePrintCard.tsx`, `formatRecipeExport.ts`):** Language toggle (`Hinglish`, `English`, `Hindi`) switches title, ingredient names/notes, steps, visual cue labels, and chef tips immediately with zero extra API calls. Scale toggle (`0.5x`, `1x`, `1.5x`, `2x`) dynamically scales `grams.low`/`mid`/`high` (whole grams for `>= 10 g`, 1 decimal for `< 10 g`) and servings across UI, exports, and PDF print cards (`Noto Sans Devanagari` loaded for crisp Hindi rendering). Includes a collapsible **AI Refinements Applied** drawer (`corrections_made`), **Re-refine** (cache bypass), **Copy Ingredients**, **Copy Recipe**, **WhatsApp** share link, **JSON** modal (**Refined** / **Raw backend** tabs), and **Download PDF**.
 
 ## Contributors and Module Ownership
 
@@ -368,7 +372,10 @@ Attribution lists verified real names only (no usernames or handles). Git histor
 
 | Variable | Component | Required | Default | Description |
 |---|---|---|---|---|
-| `GROQ_API_KEY` | `andaaz-transcribe` | Yes | None | API key for Groq Whisper (`whisper-large-v3-turbo`) transcription. |
+| `GROQ_API_KEY` | `andaaz-transcribe` & `frontend/` (`/api/refine-recipe`) | Yes (for Whisper & server-side refinement) | None | API key for Groq Whisper (`whisper-large-v3-turbo`) transcription and frontend recipe refinement API route. |
+| `GROQ_MODEL_ID` | `frontend/` (`/api/refine-recipe`) | No | `openai/gpt-oss-120b` | Preferred Groq chat model for recipe refinement (falls back to `qwen/qwen3.8-27b`, then `openai/gpt-oss-20b`). |
+| `NEXT_PUBLIC_GROQ_API_KEY` | `frontend/` | No (static fallback only) | Empty | Optional browser-side fallback key only when deploying without Next.js API routes. Leave unset on SSR/standalone Amplify. |
+| `NEXT_PUBLIC_GROQ_MODEL_ID` | `frontend/` | No | `openai/gpt-oss-120b` | Optional model override for the client-side static fallback path. |
 | `JOBS_TABLE` | `andaaz-detect-agent`, `andaaz-impute`, `andaaz-compose-agent`, `andaaz-frame-sampler` | Recommended | `RecipesAndJobs` (NLP); empty string (data cleaning) | DynamoDB table name for job status transitions and recipe persistence. |
 | `S3_BUCKET` | `andaaz-detect-agent`, `andaaz-compose-agent`, `andaaz-frame-sampler` | Yes (if not in event) | None | S3 bucket name (`andaaz-se-media`). |
 | `EXTRACTOR` | `andaaz-detect-agent` | No | `auto` | Extraction mode: `auto`, `llm`, or `regex`. |
@@ -455,7 +462,7 @@ The following Amazon States Language (ASL) snippet defines the `ComposeAgent` an
 
 - Connect `frontend/` to AWS Amplify Hosting with OpenNext adapter.
 - Keep `output: "standalone"` in `frontend/next.config.ts` so `.next/standalone/.next` is generated.
-- Set `NEXT_PUBLIC_API_URL` in Amplify App settings under Environment variables.
+- Set `NEXT_PUBLIC_API_URL`, `GROQ_API_KEY`, and optionally `GROQ_MODEL_ID` (`openai/gpt-oss-120b`) in Amplify App settings under Environment variables. Only add `NEXT_PUBLIC_GROQ_API_KEY` if deploying statically without API routes.
 - Run `npm ci` and `npm run build` as the build step.
 
 ## Input and Output Data Contracts

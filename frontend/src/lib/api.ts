@@ -53,6 +53,28 @@ function resolveDishTitle(raw: Record<string, unknown>): string {
   return "Untitled Recipe";
 }
 
+function resolveTranscript(raw: Record<string, unknown>): string | null {
+  const candidates = [
+    raw.raw_transcript,
+    raw.transcript,
+    raw.full_transcript,
+    raw.transcript_text,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+    if (
+      isRecord(candidate) &&
+      typeof candidate.text === "string" &&
+      candidate.text.trim().length > 0
+    ) {
+      return candidate.text.trim();
+    }
+  }
+  return null;
+}
+
 export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
   if (!isRecord(raw)) {
     return {
@@ -177,6 +199,7 @@ export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
       ? raw.status
       : "FAILED") as RecipeStatus,
     dish: resolveDishTitle(raw),
+    raw_transcript: resolveTranscript(raw),
     anchor,
     ingredients,
     steps,

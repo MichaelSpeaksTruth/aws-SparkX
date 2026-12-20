@@ -1,49 +1,104 @@
 "use client";
 
-import { formatWeight, getStepText, scaleValue } from "@/lib/format";
 import {
-  aggregateIngredients,
   formatLanguageLabel,
-  formatScaledRangeSafe,
+  formatRefinedIngredientQuantity,
+  formatScaledServings,
+  getLocalizedValue,
 } from "@/lib/formatRecipeExport";
 import type {
   LanguageMode,
-  RecipeResponse,
+  RefinedRecipe,
   ServingMultiplier,
 } from "@/types/recipe";
 
 interface RecipePrintCardProps {
-  recipe: RecipeResponse;
+  recipe: RefinedRecipe;
   language: LanguageMode;
   multiplier: ServingMultiplier;
 }
+
+const SECTION_LABELS: Record<
+  LanguageMode,
+  {
+    ingredients: string;
+    ingredientCol: string;
+    qtyCol: string;
+    noteCol: string;
+    steps: string;
+    tips: string;
+    cue: string;
+    optional: string;
+  }
+> = {
+  hinglish: {
+    ingredients: "Ingredients",
+    ingredientCol: "Ingredient",
+    qtyCol: "Quantity",
+    noteCol: "Note",
+    steps: "Cooking Steps",
+    tips: "Chef Tips",
+    cue: "Visual cue",
+    optional: "optional",
+  },
+  english: {
+    ingredients: "Ingredients",
+    ingredientCol: "Ingredient",
+    qtyCol: "Quantity",
+    noteCol: "Note",
+    steps: "Cooking Steps",
+    tips: "Chef Tips",
+    cue: "Visual cue",
+    optional: "optional",
+  },
+  hindi: {
+    ingredients: "सामग्री",
+    ingredientCol: "सामग्री",
+    qtyCol: "मात्रा",
+    noteCol: "टिप्पणी",
+    steps: "बनाने की विधि",
+    tips: "शेफ़ टिप्स",
+    cue: "दृश्य संकेत",
+    optional: "वैकल्पिक",
+  },
+};
 
 export function RecipePrintCard({
   recipe,
   language,
   multiplier,
 }: RecipePrintCardProps) {
-  const title = recipe.dish?.trim() || "Recipe";
-  const ingredients = aggregateIngredients(recipe);
-  const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
-
-  const anchorName = recipe.anchor?.ingredient?.trim() || "";
-  const anchorWeight =
-    typeof recipe.anchor?.weight_g === "number" &&
-    Number.isFinite(recipe.anchor.weight_g)
-      ? formatWeight(scaleValue(recipe.anchor.weight_g, multiplier), "g")
-      : "";
+  const labels = SECTION_LABELS[language];
+  const title = getLocalizedValue(recipe.title, language) || "Recipe";
+  const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+  const steps =
+    recipe.steps_by_language[language] ??
+    recipe.steps_by_language.hinglish ??
+    [];
+  const tips = recipe.chef_tips?.[language] ?? recipe.chef_tips?.hinglish ?? [];
+  const servings = formatScaledServings(recipe.servings_base, multiplier);
 
   const metaParts: string[] = [
     `Scale: ${multiplier}x`,
     `Language: ${formatLanguageLabel(language)}`,
   ];
-  if (anchorWeight && anchorName) {
-    metaParts.push(`Base: ${anchorWeight} ${anchorName}`);
+  if (servings) metaParts.push(`Serves: ${servings}`);
+  if (
+    typeof recipe.prep_time_min === "number" &&
+    Number.isFinite(recipe.prep_time_min)
+  ) {
+    metaParts.push(`Prep: ${recipe.prep_time_min} min`);
+  }
+  if (
+    typeof recipe.cook_time_min === "number" &&
+    Number.isFinite(recipe.cook_time_min)
+  ) {
+    metaParts.push(`Cook: ${recipe.cook_time_min} min`);
   }
 
   return (
     <article
+      lang={language === "hindi" ? "hi" : "en"}
       className="recipe-print-card hidden print:block"
       aria-label={`${title} printable recipe card`}
     >
@@ -57,67 +112,50 @@ export function RecipePrintCard({
       </header>
 
       {/* Ingredients Table */}
-      <section className="print-section">
-        <h2 className="print-section-title">Ingredients</h2>
-        <table className="print-table">
-          <thead>
-            <tr>
-              <th scope="col">Ingredient</th>
-              <th scope="col" className="print-col-right">
-                Measured Range
-              </th>
-              <th scope="col">Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ingredients.map((item, idx) => {
-              if (!item || typeof item !== "object") return null;
-              const name =
-                typeof item.name === "string" && item.name.trim()
-                  ? item.name.trim()
-                  : "Ingredient";
-              const rangeText = formatScaledRangeSafe(item, multiplier);
-              const originalPhrase =
-                typeof item.original_phrase === "string"
-                  ? item.original_phrase.trim()
-                  : "";
-              const note = item.is_fixed
-                ? originalPhrase
-                  ? `"${originalPhrase}" (fixed pinch)`
-                  : "fixed pinch"
-                : originalPhrase
-                  ? `"${originalPhrase}"`
-                  : "";
-
-              return (
-                <tr key={`${name}-${idx}`} className="print-avoid-break">
-                  <td className="print-ing-name">
-                    {name}
-                    {item.occurrences > 1 && (
-                      <span className="print-mono"> (x{item.occurrences})</span>
-                    )}
-                  </td>
-                  <td className="print-col-right print-mono">{rangeText}</td>
-                  <td className="print-note">{note}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </section>
+      {ingredients.length > 0 && (
+        <section className="print-section">
+          <h2 className="print-section-title">{labels.ingredients}</h2>
+          <table className="print-table">
+            <thead>
+              <tr>
+                <th scope="col">{labels.ingredientCol}</th>
+                <th scope="col" className="print-col-right">
+                  {labels.qtyCol}
+                </th>
+                <th scope="col">{labels.noteCol}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ingredients.map((item, idx) => {
+                const name = getLocalizedValue(item.name, language) || "Ingredient";
+                const qty = formatRefinedIngredientQuantity(item, multiplier);
+                const note = getLocalizedValue(item.note, language);
+                return (
+                  <tr key={item.id || `${name}-${idx}`} className="print-avoid-break">
+                    <td className="print-ing-name">
+                      {name}
+                      {item.is_optional ? ` (${labels.optional})` : ""}
+                    </td>
+                    <td className="print-col-right print-mono">{qty}</td>
+                    <td className="print-note">{note}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {/* Numbered Cooking Steps */}
       <section className="print-section">
-        <h2 className="print-section-title">Cooking Steps</h2>
+        <h2 className="print-section-title">{labels.steps}</h2>
         <ol className="print-steps">
           {steps.map((step, idx) => {
-            if (!step || typeof step !== "object") return null;
-            const text = getStepText(step, language)?.trim() || "";
+            const text = step.text?.trim() || "";
             if (!text) return null;
             const num =
-              typeof step.step_number === "number" &&
-              Number.isFinite(step.step_number)
-                ? step.step_number
+              typeof step.order === "number" && Number.isFinite(step.order)
+                ? step.order
                 : idx + 1;
             const visualCue =
               typeof step.visual_cue === "string"
@@ -130,7 +168,9 @@ export function RecipePrintCard({
                 <div className="print-step-body">
                   <p className="print-step-text">{text}</p>
                   {visualCue && (
-                    <p className="print-step-cue">Cue: {visualCue}</p>
+                    <p className="print-step-cue">
+                      {labels.cue}: {visualCue}
+                    </p>
                   )}
                 </div>
               </li>
@@ -138,6 +178,18 @@ export function RecipePrintCard({
           })}
         </ol>
       </section>
+
+      {/* Chef Tips */}
+      {tips.length > 0 && (
+        <section className="print-section print-avoid-break">
+          <h2 className="print-section-title">{labels.tips}</h2>
+          <ul className="print-tips">
+            {tips.map((tip, idx) => (
+              <li key={idx}>{tip}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Subtle Hairline Footer */}
       <footer className="print-footer">

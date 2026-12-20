@@ -1,4 +1,8 @@
-import type { PipelineStageDef, RecipeResponse } from "@/types/recipe";
+import type {
+  PipelineStageDef,
+  RecipeResponse,
+  RefinedRecipe,
+} from "@/types/recipe";
 
 export const PIPELINE_STAGES: PipelineStageDef[] = [
   {
@@ -287,4 +291,278 @@ export const DEMO_GAJAR_HALWA: RecipeResponse = {
       ],
     },
   ],
+};
+
+export const DEMO_REFINED_GAJAR_HALWA: RefinedRecipe = {
+  title: {
+    hinglish: "Gajar Ka Halwa",
+    english: "Gajar Ka Halwa (Carrot Halwa)",
+    hindi: "गाजर का हलवा",
+  },
+  servings_base: 6,
+  prep_time_min: 15,
+  cook_time_min: 45,
+  ingredients: [
+    {
+      id: "ing-1",
+      name: {
+        hinglish: "Gajar (kaddukas ki hui)",
+        english: "Carrots (grated)",
+        hindi: "गाजर (कद्दूकस की हुई)",
+      },
+      grams: { low: 1000, mid: 1000, high: 1000 },
+      display_unit: "1000 g",
+      note: {
+        hinglish: "Laal wali gajar, zyada patla mat ghisna",
+        english: "Red winter carrots recommended, grate coarsely",
+        hindi: "लाल गाजर इस्तेमाल करें, बहुत बारीक न कसें",
+      },
+      is_optional: false,
+    },
+    {
+      id: "ing-2",
+      name: {
+        hinglish: "Full-cream doodh",
+        english: "Full-cream milk",
+        hindi: "फुल-क्रीम दूध",
+      },
+      grams: { low: 900, mid: 1050, high: 1450 },
+      display_unit: "900–1450 g",
+      note: {
+        hinglish: "Khula pakakar gaadha karna hai",
+        english: "Simmer uncovered until reduced",
+        hindi: "खुला पकाकर गाढ़ा करें",
+      },
+      is_optional: false,
+    },
+    {
+      id: "ing-3",
+      name: {
+        hinglish: "Desi ghee",
+        english: "Desi ghee",
+        hindi: "देसी घी",
+      },
+      grams: { low: 40, mid: 55, high: 90 },
+      display_unit: "40–90 g",
+      note: {
+        hinglish: "Gajar bhoonne ke liye",
+        english: "For roasting the grated carrots",
+        hindi: "गाजर भूनने के लिए",
+      },
+      is_optional: false,
+    },
+    {
+      id: "ing-4",
+      name: {
+        hinglish: "Cheeni",
+        english: "Sugar",
+        hindi: "चीनी",
+      },
+      grams: { low: 150, mid: 210, high: 300 },
+      display_unit: "150–300 g",
+      note: {
+        hinglish: "Doodh kam hone ke baad daalein",
+        english: "Add once the milk has mostly reduced",
+        hindi: "दूध कम होने के बाद डालें",
+      },
+      is_optional: false,
+    },
+    {
+      id: "ing-5",
+      name: {
+        hinglish: "Elaichi powder",
+        english: "Cardamom powder",
+        hindi: "इलायची पाउडर",
+      },
+      grams: { low: 0.5, mid: 0.5, high: 1 },
+      display_unit: "0.5–1 g",
+      note: {
+        hinglish: "Chutki bhar, khushboo ke liye",
+        english: "A pinch for aroma at the end",
+        hindi: "खुशबू के लिए एक चुटकी",
+      },
+      is_optional: false,
+    },
+    {
+      id: "ing-6",
+      name: {
+        hinglish: "Kaju",
+        english: "Cashews",
+        hindi: "काजू",
+      },
+      grams: { low: 17, mid: 22, high: 28 },
+      display_unit: "17–28 g",
+      note: {
+        hinglish: "Halka mota kata hua",
+        english: "Roughly chopped",
+        hindi: "मोटा कटा हुआ",
+      },
+      is_optional: true,
+    },
+    {
+      id: "ing-7",
+      name: {
+        hinglish: "Kishmish",
+        english: "Raisins",
+        hindi: "किशमिश",
+      },
+      grams: { low: 19, mid: 26, high: 36 },
+      display_unit: "19–36 g",
+      note: {
+        hinglish: "Aakhir mein milayein",
+        english: "Fold in during the final simmer",
+        hindi: "आख़िर में मिलाएं",
+      },
+      is_optional: true,
+    },
+  ],
+  steps_by_language: {
+    hinglish: [
+      {
+        order: 1,
+        text: "1000 g laal gajar achhe se dhokar mota kaddukas kar lo.",
+        timestamp_sec: 18,
+        visual_cue: "Grated carrots loosely heaped in a steel thali",
+        source_order: 1,
+      },
+      {
+        order: 2,
+        text: "Bhaari kadhai mein desi ghee garam karo aur gajar daalkar dheemi aanch par 6–8 minute bhoono.",
+        timestamp_sec: 74,
+        visual_cue: "Carrots glossy and soft after light roasting",
+        source_order: 2,
+      },
+      {
+        order: 3,
+        text: "Full-cream doodh daalkar khula pakao; beech-beech mein chalate raho jab tak lagbhag poora doodh sookh na jaaye.",
+        timestamp_sec: 185,
+        visual_cue: "Milk mostly absorbed, fine bubbles around the edge",
+        source_order: 3,
+      },
+      {
+        order: 4,
+        text: "Doodh kam hone par cheeni daalo aur medium-low aanch par pighalne aur gaadha hone tak pakao.",
+        timestamp_sec: 342,
+        visual_cue: "Mixture turns deeper red and glossy as sugar melts",
+        source_order: 4,
+      },
+      {
+        order: 5,
+        text: "Elaichi powder daalkar khushboo aane tak 2 minute chalao.",
+        timestamp_sec: 430,
+        visual_cue: null,
+        source_order: 5,
+      },
+      {
+        order: 6,
+        text: "Aakhir mein kaju aur kishmish milao, 2 minute aur pakao, aur garam serve karo.",
+        timestamp_sec: 506,
+        visual_cue: "Halwa leaves the sides cleanly, raisins lightly plumped",
+        source_order: 6,
+      },
+    ],
+    english: [
+      {
+        order: 1,
+        text: "Wash 1000 g red carrots well and grate coarsely, avoiding a very fine grate.",
+        timestamp_sec: 18,
+        visual_cue: "Grated carrots loosely heaped in a steel thali",
+        source_order: 1,
+      },
+      {
+        order: 2,
+        text: "Warm the desi ghee in a heavy kadhai, add the grated carrots, and roast on low heat for 6–8 minutes.",
+        timestamp_sec: 74,
+        visual_cue: "Carrots glossy and soft after light roasting",
+        source_order: 2,
+      },
+      {
+        order: 3,
+        text: "Pour in the full-cream milk and simmer uncovered, stirring periodically until nearly all the milk reduces.",
+        timestamp_sec: 185,
+        visual_cue: "Milk mostly absorbed, fine bubbles around the edge",
+        source_order: 3,
+      },
+      {
+        order: 4,
+        text: "Once reduced, add sugar and cook over medium-low heat until dissolved and thickened again.",
+        timestamp_sec: 342,
+        visual_cue: "Mixture turns deeper red and glossy as sugar melts",
+        source_order: 4,
+      },
+      {
+        order: 5,
+        text: "Sprinkle in the cardamom powder and stir for 2 minutes until fragrant.",
+        timestamp_sec: 430,
+        visual_cue: null,
+        source_order: 5,
+      },
+      {
+        order: 6,
+        text: "Fold in the cashews and raisins, cook 2 more minutes, and serve warm.",
+        timestamp_sec: 506,
+        visual_cue: "Halwa leaves the sides cleanly, raisins lightly plumped",
+        source_order: 6,
+      },
+    ],
+    hindi: [
+      {
+        order: 1,
+        text: "1000 ग्राम लाल गाजर अच्छे से धोकर मोटा कद्दूकस कर लें।",
+        timestamp_sec: 18,
+        visual_cue: "Grated carrots loosely heaped in a steel thali",
+        source_order: 1,
+      },
+      {
+        order: 2,
+        text: "भारी कड़ाही में देसी घी गर्म करें और गाजर डालकर धीमी आंच पर 6–8 मिनट भूनें।",
+        timestamp_sec: 74,
+        visual_cue: "Carrots glossy and soft after light roasting",
+        source_order: 2,
+      },
+      {
+        order: 3,
+        text: "फुल-क्रीम दूध डालकर खुला पकाएं और बीच-बीच में चलाते रहें जब तक दूध लगभग सूख न जाए।",
+        timestamp_sec: 185,
+        visual_cue: "Milk mostly absorbed, fine bubbles around the edge",
+        source_order: 3,
+      },
+      {
+        order: 4,
+        text: "दूध कम होने पर चीनी डालें और मध्यम-धीमी आंच पर घुलने और दोबारा गाढ़ा होने तक पकाएं।",
+        timestamp_sec: 342,
+        visual_cue: "Mixture turns deeper red and glossy as sugar melts",
+        source_order: 4,
+      },
+      {
+        order: 5,
+        text: "इलायची पाउडर डालकर खुशबू आने तक 2 मिनट चलाएं।",
+        timestamp_sec: 430,
+        visual_cue: null,
+        source_order: 5,
+      },
+      {
+        order: 6,
+        text: "आख़िर में काजू और किशमिश मिलाएं, 2 मिनट और पकाएं और गरम परोसें।",
+        timestamp_sec: 506,
+        visual_cue: "Halwa leaves the sides cleanly, raisins lightly plumped",
+        source_order: 6,
+      },
+    ],
+  },
+  chef_tips: {
+    hinglish: [
+      "Cheeni hamesha doodh sookhne ke baad daalein, warna halwa paani chhodkar zyada waqt leta hai.",
+      "Bhaari tale ki kadhai use karne se doodh neeche lagta nahi aur rang natural laal rehta hai.",
+    ],
+    english: [
+      "Add sugar only after most of the milk has evaporated, or the halwa releases moisture and takes longer to thicken.",
+      "A heavy-bottomed kadhai prevents milk from scorching and keeps the carrot color naturally deep red.",
+    ],
+    hindi: [
+      "चीनी हमेशा दूध सूखने के बाद डालें, वरना हलवा पानी छोड़ता है और पकने में ज़्यादा समय लगता है।",
+      "भारी तले की कड़ाही इस्तेमाल करने से दूध नीचे नहीं लगता और हलवे का रंग गहरा लाल बना रहता है।",
+    ],
+  },
+  corrections_made: [],
 };

@@ -2,187 +2,177 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ChevronDown,
+  Clock,
   Eye,
   FileText,
+  Lightbulb,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { RecipePrintCard } from "@/components/RecipePrintCard";
 import {
-  formatBest,
-  formatNumber,
-  formatPercent,
-  formatRange,
-  getAnchorDisplay,
-  getOverallConfidence,
-  getProvenanceLabel,
+  formatTimestampSec,
   getScaledRecipeJson,
-  getStepText,
-  scaleValue,
 } from "@/lib/format";
 import {
-  aggregateIngredients,
   buildPrintCardTitle,
   buildRecipeSlug,
   buildWhatsAppShareUrl,
-  formatShoppingListText,
+  formatLanguageLabel,
+  formatRefinedIngredientQuantity,
+  formatRefinedIngredientsText,
+  formatRefinedRecipeText,
+  formatScaledServings,
+  getLocalizedValue,
+  getScaledRefinedRecipeJson,
 } from "@/lib/formatRecipeExport";
 import type {
-  FilledItem,
   LanguageMode,
   RecipeResponse,
+  RefinedIngredient,
+  RefinedRecipe,
+  RefinedStep,
+  RefinementStatus,
   ServingMultiplier,
 } from "@/types/recipe";
 
 interface RecipeOutputProps {
-  recipe: RecipeResponse | null;
+  rawRecipe: RecipeResponse | null;
+  refinedRecipe: RefinedRecipe | null;
+  refinementStatus: RefinementStatus;
+  refinementModel?: string;
+  fallbackReason?: string;
   language: LanguageMode;
   multiplier: ServingMultiplier;
   onMultiplierChange: (next: ServingMultiplier) => void;
   onLoadDemo: () => void;
+  onRerefine: () => void;
   onClear: () => void;
   isDemoActive: boolean;
 }
 
 const MULTIPLIERS: ServingMultiplier[] = [0.5, 1, 1.5, 2];
 
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function renderInlinePill(
-  item: FilledItem,
-  multiplier: ServingMultiplier,
-  key: string,
-  settleKey: string
-) {
-  const isFlagged = item.flag_for_review;
-  const bestLabel = formatBest(item, multiplier);
-  const rangeLabel = formatRange(item, multiplier);
-  const isUnresolved =
-    item.low_g == null && item.best_g == null && item.high_g == null;
-
-  return (
-    <span
-      key={`${key}-${settleKey}`}
-      className={`value-settle inline-flex flex-wrap items-baseline gap-1.5 rounded-[3px] px-1.5 py-0.5 mx-0.5 align-baseline border transition-colors duration-200 ${
-        isFlagged
-          ? "border-[#DEB5B2] bg-[#FAF0EF] text-[#7E1F20]"
-          : "border-[#DFC99D] bg-[#F8F1E3] text-[#7C4B10]"
-      }`}
-    >
-      <span className="font-sans text-[13px] font-medium text-[#111312]">
-        {item.phrase}
-      </span>
-      <span className="font-mono text-[11px] tabular-nums font-medium">
-        {isUnresolved
-          ? rangeLabel
-          : item.is_fixed
-            ? bestLabel
-            : `${rangeLabel} (${bestLabel})`}
-      </span>
-      {isFlagged && (
-        <span className="inline-flex items-center rounded-[2px] border border-[#DEB5B2] bg-[#FFFFFF] px-1 py-0 text-[10px] font-sans font-medium text-[#7E1F20] self-center">
-          Verify
-        </span>
-      )}
-    </span>
-  );
-}
-
-function renderStepWithInlineHighlights(
-  text: string,
-  filledItems: FilledItem[],
-  language: LanguageMode,
-  multiplier: ServingMultiplier,
-  settleKey: string
-): { inlineNode: React.ReactNode; unmatchedItems: FilledItem[] } {
-  const validItems = filledItems.filter(
-    (item): item is FilledItem => Boolean(item && typeof item.phrase === "string" && item.phrase.trim())
-  );
-  if (!validItems.length) {
-    return { inlineNode: text, unmatchedItems: [] };
+const UI_COPY: Record<
+  LanguageMode,
+  {
+    ingredients: string;
+    ingredientCol: string;
+    qtyCol: string;
+    steps: string;
+    tips: string;
+    cue: string;
+    optional: string;
+    serves: string;
+    prep: string;
+    cook: string;
   }
-
-  if (language !== "hinglish") {
-    return { inlineNode: text, unmatchedItems: validItems };
-  }
-
-  const matchedPhrases = new Set<string>();
-  const sorted = [...validItems].sort((a, b) => b.phrase.length - a.phrase.length);
-  const pattern = new RegExp(
-    `(${sorted.map((item) => escapeRegExp(item.phrase)).join("|")})`,
-    "gi"
-  );
-  const segments = text.split(pattern);
-
-  const inlineNode = segments.map((segment, idx) => {
-    const match = sorted.find(
-      (item) => item.phrase.toLowerCase() === segment.toLowerCase()
-    );
-    if (!match) return <span key={`t-${idx}`}>{segment}</span>;
-    matchedPhrases.add(match.phrase.toLowerCase());
-    return renderInlinePill(match, multiplier, `p-${idx}`, settleKey);
-  });
-
-  const unmatchedItems = validItems.filter(
-    (item) => !matchedPhrases.has(item.phrase.toLowerCase())
-  );
-
-  return { inlineNode, unmatchedItems };
-}
+> = {
+  hinglish: {
+    ingredients: "Ingredients",
+    ingredientCol: "Ingredient",
+    qtyCol: "Quantity",
+    steps: "Steps",
+    tips: "Chef tips",
+    cue: "Visual cue",
+    optional: "Optional",
+    serves: "Serves",
+    prep: "Prep",
+    cook: "Cook",
+  },
+  english: {
+    ingredients: "Ingredients",
+    ingredientCol: "Ingredient",
+    qtyCol: "Quantity",
+    steps: "Steps",
+    tips: "Chef tips",
+    cue: "Visual cue",
+    optional: "Optional",
+    serves: "Serves",
+    prep: "Prep",
+    cook: "Cook",
+  },
+  hindi: {
+    ingredients: "सामग्री",
+    ingredientCol: "सामग्री",
+    qtyCol: "मात्रा",
+    steps: "विधि",
+    tips: "शेफ़ टिप्स",
+    cue: "दृश्य संकेत",
+    optional: "वैकल्पिक",
+    serves: "परोसने की संख्या",
+    prep: "तैयारी",
+    cook: "पकाने का समय",
+  },
+};
 
 function findStepForIngredient(
-  recipe: RecipeResponse,
-  name: string,
-  phrases: string[]
+  steps: RefinedStep[],
+  ingredient: RefinedIngredient,
+  language: LanguageMode
 ): number | null {
-  const steps = Array.isArray(recipe?.steps) ? recipe.steps : [];
-  const lowerPhrases = new Set(
-    phrases.map((p) => p.trim().toLowerCase()).filter(Boolean)
-  );
-  const lowerName = name.toLowerCase();
-  const match = steps.find((step) =>
-    (Array.isArray(step?.filled_items) ? step.filled_items : []).some(
-      (fi) =>
-        (typeof fi?.phrase === "string" &&
-          lowerPhrases.has(fi.phrase.trim().toLowerCase())) ||
-        fi?.ingredient_name?.toLowerCase() === lowerName
+  const candidates = [
+    getLocalizedValue(ingredient.name, language),
+    ingredient.name.hinglish,
+    ingredient.name.english,
+    ingredient.name.hindi,
+  ]
+    .map((s) =>
+      s
+        .replace(/\([^)]*\)/g, "")
+        .trim()
+        .toLowerCase()
     )
-  );
-  if (match) return match.step_number;
-  if (
-    recipe?.anchor?.ingredient?.toLowerCase() === lowerName &&
-    steps[0]
-  ) {
-    return steps[0].step_number;
+    .filter((s) => s.length >= 2);
+
+  for (const step of steps) {
+    const lowerText = step.text.toLowerCase();
+    for (const candidate of candidates) {
+      if (lowerText.includes(candidate)) return step.order;
+      const tokens = candidate.split(/\s+/).filter((t) => t.length >= 4);
+      if (tokens.some((tok) => lowerText.includes(tok))) {
+        return step.order;
+      }
+    }
   }
   return null;
 }
 
 export function RecipeOutput({
-  recipe,
+  rawRecipe,
+  refinedRecipe,
+  refinementStatus,
+  refinementModel,
+  fallbackReason,
   language,
   multiplier,
   onMultiplierChange,
   onLoadDemo,
+  onRerefine,
   onClear,
   isDemoActive,
 }: RecipeOutputProps) {
-  const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>({});
+  const [correctionsOpen, setCorrectionsOpen] = useState(false);
   const [spotlightStep, setSpotlightStep] = useState<number | null>(null);
-  const [copyListState, setCopyListState] = useState<"idle" | "copied" | "error">("idle");
+  const [copyIngState, setCopyIngState] = useState<"idle" | "copied" | "error">("idle");
+  const [copyRecipeState, setCopyRecipeState] = useState<"idle" | "copied" | "error">("idle");
   const [jsonModalOpen, setJsonModalOpen] = useState(false);
+  const [jsonTab, setJsonTab] = useState<"refined" | "raw">("refined");
   const [copyJsonState, setCopyJsonState] = useState<"idle" | "copied" | "error">("idle");
 
-  const copyListTimerRef = useRef<number | null>(null);
+  const copyIngTimerRef = useRef<number | null>(null);
+  const copyRecipeTimerRef = useRef<number | null>(null);
   const copyJsonTimerRef = useRef<number | null>(null);
   const spotlightTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
-      if (copyListTimerRef.current) window.clearTimeout(copyListTimerRef.current);
+      if (copyIngTimerRef.current) window.clearTimeout(copyIngTimerRef.current);
+      if (copyRecipeTimerRef.current) window.clearTimeout(copyRecipeTimerRef.current);
       if (copyJsonTimerRef.current) window.clearTimeout(copyJsonTimerRef.current);
       if (spotlightTimerRef.current) window.clearTimeout(spotlightTimerRef.current);
     };
@@ -197,44 +187,62 @@ export function RecipeOutput({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [jsonModalOpen]);
 
-  const settleKey = `${multiplier}-${language}`;
   const activeMultIndex = MULTIPLIERS.indexOf(multiplier);
 
   function handleMultiplierKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
     const delta = e.key === "ArrowRight" ? 1 : -1;
-    const nextIdx = (activeMultIndex + delta + MULTIPLIERS.length) % MULTIPLIERS.length;
+    const nextIdx =
+      (activeMultIndex + delta + MULTIPLIERS.length) % MULTIPLIERS.length;
     onMultiplierChange(MULTIPLIERS[nextIdx]);
   }
 
-  const shoppingListText = recipe
-    ? formatShoppingListText(recipe, multiplier, language)
+  const ingredientsText = refinedRecipe
+    ? formatRefinedIngredientsText(refinedRecipe, multiplier, language)
     : "";
-  const whatsappUrl = shoppingListText
-    ? buildWhatsAppShareUrl(shoppingListText)
+  const fullRecipeText = refinedRecipe
+    ? formatRefinedRecipeText(refinedRecipe, multiplier, language)
     : "";
-  const rawJsonText = recipe
-    ? JSON.stringify(getScaledRecipeJson(recipe, multiplier), null, 2)
+  const whatsappUrl = fullRecipeText
+    ? buildWhatsAppShareUrl(fullRecipeText)
     : "";
+  const activeJsonText =
+    jsonTab === "raw"
+      ? rawRecipe
+        ? JSON.stringify(getScaledRecipeJson(rawRecipe, multiplier), null, 2)
+        : ""
+      : refinedRecipe
+        ? JSON.stringify(
+            getScaledRefinedRecipeJson(refinedRecipe, multiplier),
+            null,
+            2
+          )
+        : "";
 
-  async function handleCopyShoppingList() {
-    if (!recipe || !shoppingListText) return;
+  async function copyToClipboard(
+    text: string,
+    setState: (s: "idle" | "copied" | "error") => void,
+    timerRef: React.MutableRefObject<number | null>
+  ) {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(shoppingListText);
-      setCopyListState("copied");
+      await navigator.clipboard.writeText(text);
+      setState("copied");
     } catch {
-      setCopyListState("error");
+      setState("error");
     }
-    if (copyListTimerRef.current) window.clearTimeout(copyListTimerRef.current);
-    copyListTimerRef.current = window.setTimeout(() => setCopyListState("idle"), 2000);
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setState("idle"), 2000);
   }
 
   function handlePrintRecipeCard() {
-    if (!recipe) return;
+    if (!refinedRecipe) return;
     const previousTitle = document.title;
-    const printTitle = buildPrintCardTitle(recipe.dish, multiplier);
-    document.title = printTitle;
+    const activeTitle =
+      getLocalizedValue(refinedRecipe.title, "english") ||
+      getLocalizedValue(refinedRecipe.title, language);
+    document.title = buildPrintCardTitle(activeTitle, multiplier);
 
     const restoreTitle = () => {
       document.title = previousTitle;
@@ -246,26 +254,17 @@ export function RecipeOutput({
     window.setTimeout(restoreTitle, 1500);
   }
 
-  async function handleCopyRawJson() {
-    if (!rawJsonText) return;
-    try {
-      await navigator.clipboard.writeText(rawJsonText);
-      setCopyJsonState("copied");
-    } catch {
-      setCopyJsonState("error");
-    }
-    if (copyJsonTimerRef.current) window.clearTimeout(copyJsonTimerRef.current);
-    copyJsonTimerRef.current = window.setTimeout(() => setCopyJsonState("idle"), 2000);
-  }
-
-  function handleDownloadRawJson() {
-    if (!recipe || !rawJsonText) return;
-    const blob = new Blob([rawJsonText], { type: "application/json" });
+  function handleDownloadJson() {
+    if (!activeJsonText) return;
+    const slugSource = refinedRecipe
+      ? getLocalizedValue(refinedRecipe.title, "english") ||
+        getLocalizedValue(refinedRecipe.title, language)
+      : rawRecipe?.dish || "recipe";
+    const blob = new Blob([activeJsonText], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const slug = buildRecipeSlug(recipe.dish);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${slug}-${multiplier}x.json`;
+    a.download = `${buildRecipeSlug(slugSource)}-${jsonTab}-${multiplier}x.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -276,21 +275,25 @@ export function RecipeOutput({
     <div className="print:hidden flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-t border-[#D8D3C9] bg-[#FFFFFF]">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#4B4F4C]">
         <span>
-          Exports reflect the active{" "}
-          <span className="font-mono font-medium text-[#111312]">{multiplier}x</span>{" "}
-          scale.
+          <span className="font-mono font-medium text-[#111312]">
+            {multiplier}x
+          </span>{" "}
+          · {formatLanguageLabel(language)}
         </span>
-        {recipe && (
+        {refinedRecipe && (
           <>
             <span aria-hidden="true" className="text-[#C5BEB2]">
               /
             </span>
             <button
               type="button"
-              onClick={() => setJsonModalOpen(true)}
+              onClick={() => {
+                setJsonTab("refined");
+                setJsonModalOpen(true);
+              }}
               className="text-[#676B66] hover:text-[#111312] underline decoration-[#C5BEB2] underline-offset-4 transition-colors cursor-pointer"
             >
-              Raw JSON
+              JSON
             </button>
             <span aria-hidden="true" className="text-[#C5BEB2]">
               /
@@ -310,30 +313,56 @@ export function RecipeOutput({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void handleCopyShoppingList()}
-          disabled={!recipe}
-          className="inline-flex h-[36px] items-center justify-center rounded-[4px] border border-[#BEB7AA] bg-[#FFFFFF] px-3.5 text-xs font-medium text-[#111312] hover:border-[#16382C] hover:text-[#16382C] active:scale-[0.98] disabled:border-[#D8D3C9] disabled:bg-[#F3F1EC] disabled:text-[#8A8D88] disabled:cursor-not-allowed transition-all duration-150 cursor-pointer whitespace-nowrap"
+          onClick={() =>
+            void copyToClipboard(
+              ingredientsText,
+              setCopyIngState,
+              copyIngTimerRef
+            )
+          }
+          disabled={!refinedRecipe}
+          className="inline-flex h-[36px] items-center justify-center rounded-[4px] border border-[#BEB7AA] bg-[#FFFFFF] px-3 text-xs font-medium text-[#111312] hover:border-[#16382C] hover:text-[#16382C] active:scale-[0.98] disabled:border-[#D8D3C9] disabled:bg-[#F3F1EC] disabled:text-[#8A8D88] disabled:cursor-not-allowed transition-all duration-150 cursor-pointer whitespace-nowrap"
         >
-          {copyListState === "copied"
+          {copyIngState === "copied"
             ? "Copied"
-            : copyListState === "error"
+            : copyIngState === "error"
               ? "Copy failed"
-              : "Copy Shopping List"}
+              : "Copy Ingredients"}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            void copyToClipboard(
+              fullRecipeText,
+              setCopyRecipeState,
+              copyRecipeTimerRef
+            )
+          }
+          disabled={!refinedRecipe}
+          className="inline-flex h-[36px] items-center justify-center rounded-[4px] border border-[#BEB7AA] bg-[#FFFFFF] px-3 text-xs font-medium text-[#111312] hover:border-[#16382C] hover:text-[#16382C] active:scale-[0.98] disabled:border-[#D8D3C9] disabled:bg-[#F3F1EC] disabled:text-[#8A8D88] disabled:cursor-not-allowed transition-all duration-150 cursor-pointer whitespace-nowrap"
+        >
+          {copyRecipeState === "copied"
+            ? "Copied"
+            : copyRecipeState === "error"
+              ? "Copy failed"
+              : "Copy Recipe"}
         </button>
 
         <button
           type="button"
           onClick={handlePrintRecipeCard}
-          disabled={!recipe}
+          disabled={!refinedRecipe}
           className="inline-flex h-[36px] items-center justify-center rounded-[4px] bg-[#16382C] px-3.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#0F281F] active:scale-[0.98] disabled:border disabled:border-[#CCC6BA] disabled:bg-[#E7E3DC] disabled:text-[#676B66] disabled:cursor-not-allowed transition-all duration-150 cursor-pointer whitespace-nowrap"
         >
-          Download Recipe Card (PDF)
+          Download PDF
         </button>
       </div>
     </div>
   );
 
-  if (!recipe) {
+  // Empty state (no job completed or demo loaded)
+  if (!rawRecipe && !refinedRecipe && refinementStatus !== "refining") {
     return (
       <div className="panel-enter flex flex-col justify-between min-h-[420px] bg-[#FFFFFF] print:hidden">
         <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10">
@@ -343,10 +372,10 @@ export function RecipeOutput({
             </div>
             <div className="space-y-1.5">
               <h2 className="text-base font-medium text-[#111312]">
-                Structured recipe output will appear here
+                Your refined recipe card will appear here
               </h2>
               <p className="text-sm text-[#4B4F4C] leading-relaxed">
-                Upload a cooking audio or video clip on the left to generate a timestamped transcript with Hinglish phrases resolved into gram ranges, confidence scores, and visual cues.
+                Upload a cooking audio or video clip on the left to extract measured ingredients, visual cues, and crisp steps in Hinglish, English, and Hindi.
               </p>
             </div>
             <div className="pt-1 flex justify-center">
@@ -365,137 +394,190 @@ export function RecipeOutput({
     );
   }
 
-  const ingredients = aggregateIngredients(recipe);
-  const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
-  const overallConfidence = getOverallConfidence(recipe);
-  const flaggedCount = ingredients.filter((i) => Boolean(i?.flag_for_review)).length;
-  const anchorInfo = getAnchorDisplay(recipe.anchor, multiplier);
-  const scaledAnchor = anchorInfo?.weightLabel || "";
-  const dishTitle = recipe.dish?.trim() || "Untitled Recipe";
-  const hasTranslationForStep = (
-    step: RecipeResponse["steps"] extends (infer S)[] | null | undefined ? S : never,
-    lang: LanguageMode
-  ): boolean => {
-    if (lang === "english") {
-      return typeof step?.text_english === "string" && step.text_english.trim().length > 0;
-    }
-    if (lang === "hindi") {
-      return typeof step?.text_hindi === "string" && step.text_hindi.trim().length > 0;
-    }
-    return true;
-  };
-  const missingTranslationCount =
-    language === "hinglish"
-      ? 0
-      : steps.filter((s) => !hasTranslationForStep(s, language)).length;
-  const allMissingTranslation =
-    language !== "hinglish" &&
-    steps.length > 0 &&
-    missingTranslationCount === steps.length;
-  const someMissingTranslation =
-    language !== "hinglish" &&
-    missingTranslationCount > 0 &&
-    missingTranslationCount < steps.length;
-  const stepsWithStats = steps.filter(
-    (s) => Array.isArray(s?.filled_items) && s.filled_items.length > 0
+  // Initial refinement loading state (never flashes raw backend dump)
+  if (!refinedRecipe && refinementStatus === "refining") {
+    return (
+      <div className="panel-enter flex flex-col justify-between min-h-[420px] bg-[#FFFFFF] print:hidden">
+        <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10">
+          <div className="max-w-md w-full rounded-[4px] border border-[#DFC99D] bg-[#FAF6EE] p-7 text-center space-y-3">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-[4px] border border-[#DFC99D] bg-[#FFFFFF] text-[#9A6017]">
+              <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.8} />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base font-medium text-[#111312]">
+                Refining recipe...
+              </h2>
+              <p className="text-sm text-[#4B4F4C] leading-relaxed">
+                Cleaning transcript drift, deduplicating quantities, preserving visual cues, and preparing Hinglish, English, and Hindi.
+              </p>
+            </div>
+          </div>
+        </div>
+        {exportFooter}
+      </div>
+    );
+  }
+
+  if (!refinedRecipe) return null;
+
+  const copy = UI_COPY[language];
+  const title = getLocalizedValue(refinedRecipe.title, language) || "Recipe";
+  const ingredients = Array.isArray(refinedRecipe.ingredients)
+    ? refinedRecipe.ingredients
+    : [];
+  const steps =
+    refinedRecipe.steps_by_language[language] ??
+    refinedRecipe.steps_by_language.hinglish ??
+    [];
+  const tips =
+    refinedRecipe.chef_tips?.[language] ??
+    refinedRecipe.chef_tips?.hinglish ??
+    [];
+  const corrections = Array.isArray(refinedRecipe.corrections_made)
+    ? refinedRecipe.corrections_made
+    : [];
+  const scaledServings = formatScaledServings(
+    refinedRecipe.servings_base,
+    multiplier
   );
-  const allStatsExpanded =
-    stepsWithStats.length > 0 &&
-    stepsWithStats.every((s) => Boolean(expandedSteps[s.step_number]));
+  const settleKey = `${multiplier}-${language}`;
+  const isRefining = refinementStatus === "refining";
 
-  function toggleStep(stepNumber: number) {
-    setExpandedSteps((prev) => ({
-      ...prev,
-      [stepNumber]: !prev[stepNumber],
-    }));
-  }
-
-  function toggleAllStats() {
-    if (allStatsExpanded) {
-      setExpandedSteps({});
-      return;
+  const statusPill = (() => {
+    if (isRefining) {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#DFC99D] bg-[#F8F1E3] px-1.5 py-0.5 text-[11px] font-medium text-[#7C4B10]">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>Refining recipe...</span>
+        </span>
+      );
     }
-    const next: Record<number, boolean> = {};
-    stepsWithStats.forEach((s) => {
-      next[s.step_number] = true;
-    });
-    setExpandedSteps(next);
-  }
+    if (refinementStatus === "refined" || refinementStatus === "cached") {
+      return (
+        <span
+          title={refinementModel ? `Refined with ${refinementModel}` : "Refined with Groq"}
+          className="inline-flex items-center gap-1 rounded-[2px] border border-[#BDD1C7] bg-[#ECF3EF] px-1.5 py-0.5 text-[11px] font-medium text-[#16382C]"
+        >
+          <Sparkles className="h-3 w-3" />
+          <span>AI refined</span>
+        </span>
+      );
+    }
+    if (refinementStatus === "raw_fallback") {
+      return (
+        <span
+          title={fallbackReason || "Groq refinement unavailable"}
+          className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[11px] font-medium text-[#4B4F4C]"
+        >
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full bg-[#9A6017]"
+          />
+          <span>Using raw output</span>
+        </span>
+      );
+    }
+    if (isDemoActive) {
+      return (
+        <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[11px] font-medium text-[#4B4F4C]">
+          Sample
+        </span>
+      );
+    }
+    return null;
+  })();
 
-  function jumpToStep(stepNumber: number) {
-    const el = document.getElementById(`recipe-step-${stepNumber}`);
+  function jumpToStep(stepOrder: number) {
+    const el = document.getElementById(`recipe-step-${stepOrder}`);
     if (!el) return;
     el.scrollIntoView({ behavior: "smooth", block: "center" });
-    setExpandedSteps((prev) => ({ ...prev, [stepNumber]: true }));
     setSpotlightStep(null);
     window.requestAnimationFrame(() => {
-      setSpotlightStep(stepNumber);
+      setSpotlightStep(stepOrder);
       if (spotlightTimerRef.current) window.clearTimeout(spotlightTimerRef.current);
-      spotlightTimerRef.current = window.setTimeout(() => setSpotlightStep(null), 1150);
+      spotlightTimerRef.current = window.setTimeout(
+        () => setSpotlightStep(null),
+        1150
+      );
     });
   }
 
   return (
     <>
-      <div key={recipe.jobId} className="panel-enter flex flex-col bg-[#FFFFFF] min-w-0 print:hidden">
+      <div
+        key={rawRecipe?.jobId ?? "refined-view"}
+        lang={language === "hindi" ? "hi" : "en"}
+        className="panel-enter flex flex-col bg-[#FFFFFF] min-w-0 print:hidden"
+      >
         {/* Recipe Header */}
         <div className="flex flex-col gap-3 p-4 sm:p-5 border-b border-[#D8D3C9]">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-            <div className="space-y-1 min-w-0">
+            <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-medium text-[#111312] tracking-tight">
-                  {dishTitle}
+                <h2
+                  key={`title-${language}`}
+                  className="text-fade text-xl font-medium text-[#111312] tracking-tight"
+                >
+                  {title}
                 </h2>
-                {isDemoActive && (
-                  <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[11px] font-medium text-[#4B4F4C]">
-                    Sample
-                  </span>
-                )}
+                {statusPill}
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4B4F4C]">
-                {anchorInfo && (
-                  <>
-                    <span>
-                      Anchor:{" "}
-                      <strong className="font-mono font-medium text-[#111312] tabular-nums">
-                        {anchorInfo.label}
-                      </strong>
-                    </span>
-                    <span aria-hidden="true" className="text-[#C5BEB2]">
-                      /
-                    </span>
-                  </>
-                )}
-                <span>
-                  Avg confidence:{" "}
-                  <strong className="font-mono font-medium text-[#16382C] tabular-nums">
-                    {formatPercent(overallConfidence)}
-                  </strong>
-                </span>
-                {flaggedCount > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#C5BEB2]">
-                      /
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[#7E1F20]">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      <span className="tabular-nums font-medium">
-                        {flaggedCount} flagged to verify
+
+              {(scaledServings ||
+                refinedRecipe.prep_time_min !== null ||
+                refinedRecipe.cook_time_min !== null) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4B4F4C]">
+                  {scaledServings && (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Users className="h-3.5 w-3.5 text-[#676B66]" />
+                      <span>
+                        {copy.serves}{" "}
+                        <strong className="font-mono font-medium text-[#111312]">
+                          {scaledServings}
+                        </strong>
                       </span>
                     </span>
-                  </>
-                )}
-              </div>
+                  )}
+                  {refinedRecipe.prep_time_min !== null && (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Clock className="h-3.5 w-3.5 text-[#676B66]" />
+                      <span>
+                        {copy.prep}{" "}
+                        <strong className="font-mono font-medium text-[#111312]">
+                          {refinedRecipe.prep_time_min}m
+                        </strong>
+                      </span>
+                    </span>
+                  )}
+                  {refinedRecipe.cook_time_min !== null && (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Clock className="h-3.5 w-3.5 text-[#676B66]" />
+                      <span>
+                        {copy.cook}{" "}
+                        <strong className="font-mono font-medium text-[#111312]">
+                          {refinedRecipe.cook_time_min}m
+                        </strong>
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {refinementStatus === "raw_fallback" && fallbackReason && (
+                <p className="text-[11px] text-[#676B66]">
+                  {fallbackReason}. Showing structured backend output.
+                </p>
+              )}
             </div>
 
-            {/* Serving-Size Multiplier with smooth sliding obsidian thumb + Clear */}
+            {/* Scale Toggle + Re-refine + Clear */}
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs text-[#4B4F4C]">Scale</span>
               <div
                 role="radiogroup"
                 aria-label="Serving size multiplier"
                 onKeyDown={handleMultiplierKeyDown}
-                className="relative grid grid-cols-4 rounded-[4px] border border-[#C7C0B3] bg-[#EFEDE7] p-0.5 min-w-[176px]"
+                className="relative grid grid-cols-4 rounded-[4px] border border-[#C7C0B3] bg-[#EFEDE7] p-0.5 min-w-[172px]"
               >
                 <span
                   aria-hidden="true"
@@ -524,6 +606,20 @@ export function RecipeOutput({
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={onRerefine}
+                disabled={!rawRecipe || isRefining}
+                aria-label="Re-refine recipe with Groq"
+                title="Re-refine (bypass cache)"
+                className="inline-flex h-[32px] w-[32px] items-center justify-center rounded-[4px] border border-[#C7C0B3] bg-[#FFFFFF] text-[#4B4F4C] hover:text-[#16382C] hover:border-[#16382C] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isRefining ? "animate-spin" : ""}`}
+                />
+              </button>
+
               <button
                 type="button"
                 onClick={onClear}
@@ -536,259 +632,83 @@ export function RecipeOutput({
             </div>
           </div>
 
-          {/* Quick In-Panel Navigation */}
+          {/* Quick Section Navigation & Collapsible AI Refinements Summary */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
             <nav aria-label="Recipe sections" className="flex items-center gap-4">
-              <a
-                href="#steps-heading"
-                className="text-[#16382C] font-medium hover:text-[#9A6017] underline decoration-[#C5BEB2] underline-offset-4 transition-colors"
-              >
-                Steps ({steps.length})
-              </a>
               <a
                 href="#ingredients-heading"
                 className="text-[#16382C] font-medium hover:text-[#9A6017] underline decoration-[#C5BEB2] underline-offset-4 transition-colors"
               >
-                Ingredients ({ingredients.length})
+                {copy.ingredients} ({ingredients.length})
               </a>
+              <a
+                href="#steps-heading"
+                className="text-[#16382C] font-medium hover:text-[#9A6017] underline decoration-[#C5BEB2] underline-offset-4 transition-colors"
+              >
+                {copy.steps} ({steps.length})
+              </a>
+              {tips.length > 0 && (
+                <a
+                  href="#tips-heading"
+                  className="text-[#16382C] font-medium hover:text-[#9A6017] underline decoration-[#C5BEB2] underline-offset-4 transition-colors"
+                >
+                  {copy.tips} ({tips.length})
+                </a>
+              )}
             </nav>
-            {stepsWithStats.length > 0 && (
+
+            {corrections.length > 0 && (
               <button
                 type="button"
-                onClick={toggleAllStats}
-                className="text-[#4B4F4C] hover:text-[#111312] transition-colors cursor-pointer"
+                onClick={() => setCorrectionsOpen((open) => !open)}
+                aria-expanded={correctionsOpen}
+                className="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-xs text-[#16382C] hover:bg-[#ECF3EF] transition-colors cursor-pointer"
               >
-                {allStatsExpanded ? "Collapse all stats" : "Expand all stats"}
+                <Sparkles className="h-3 w-3" />
+                <span>AI Refinements Applied ({corrections.length})</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    correctionsOpen ? "rotate-180" : ""
+                  }`}
+                />
               </button>
             )}
           </div>
+
+          {corrections.length > 0 && (
+            <div
+              data-open={correctionsOpen ? "true" : "false"}
+              aria-hidden={!correctionsOpen}
+              className="accordion-shell"
+            >
+              <div className="accordion-inner">
+                <ul className="rounded-[3px] border border-[#BDD1C7] bg-[#F4F8F5] px-3 py-2 space-y-1 text-xs text-[#233A31]">
+                  {corrections.map((entry, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 h-1 w-1 rounded-full bg-[#16382C] shrink-0"
+                      />
+                      <span>{entry}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Step-by-Step Transcript & Recipe List */}
-        <section aria-labelledby="steps-heading" className="p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3
-              id="steps-heading"
-              className="scroll-mt-16 text-sm font-medium text-[#111312]"
-            >
-              Timestamped steps ({steps.length})
-            </h3>
-            <span className="text-xs text-[#676B66]">
-              {language === "hinglish" ? (
-                "Hinglish transcript"
-              ) : allMissingTranslation ? (
-                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                  <span>{language === "english" ? "English" : "Hindi"}</span>
-                  <span aria-hidden="true" className="text-[#C5BEB2]">
-                    ·
-                  </span>
-                  <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[10px] font-medium text-[#4B4F4C]">
-                    Original transcript
-                  </span>
-                </span>
-              ) : someMissingTranslation ? (
-                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                  <span>
-                    {language === "english"
-                      ? "English translation"
-                      : "Hindi (Devanagari)"}
-                  </span>
-                  <span aria-hidden="true" className="text-[#C5BEB2]">
-                    ·
-                  </span>
-                  <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[10px] font-medium text-[#4B4F4C]">
-                    Some steps show original transcript
-                  </span>
-                </span>
-              ) : language === "english" ? (
-                "English translation"
-              ) : (
-                "Hindi (Devanagari)"
-              )}
-            </span>
-          </div>
-
-          <ol className="flex flex-col divide-y divide-[#E4DFD6] border-t border-b border-[#D8D3C9]">
-            {steps.map((step, stepIdx) => {
-              const filledItems = Array.isArray(step?.filled_items)
-                ? step.filled_items.filter(
-                    (fi): fi is FilledItem =>
-                      Boolean(fi && typeof fi === "object")
-                  )
-                : [];
-              const stepNumber =
-                typeof step?.step_number === "number" &&
-                Number.isFinite(step.step_number)
-                  ? step.step_number
-                  : stepIdx + 1;
-              const text = getStepText(step, language);
-              const { inlineNode, unmatchedItems } = renderStepWithInlineHighlights(
-                text,
-                filledItems,
-                language,
-                multiplier,
-                settleKey
-              );
-              const hasFlagged = filledItems.some((i) => Boolean(i?.flag_for_review));
-              const hasDetails = filledItems.length > 0;
-              const isExpanded = Boolean(expandedSteps[stepNumber]);
-              const isSpotlighted = spotlightStep === stepNumber;
-
-              return (
-                <li
-                  key={stepNumber}
-                  id={`recipe-step-${stepNumber}`}
-                  className={`scroll-mt-20 py-3.5 sm:px-2 transition-colors duration-200 hover:bg-[#FAF9F6] ${
-                    hasFlagged ? "border-l-2 border-l-[#7E1F20] pl-3 sm:pl-3" : ""
-                  } ${isSpotlighted ? "step-spotlight" : ""}`}
-                >
-                  <div className="flex items-start gap-3">
-                    {/* Step & Timestamp */}
-                    <div className="flex flex-col items-start gap-1 shrink-0 w-14 pt-0.5">
-                      <span className="text-xs font-medium text-[#4B4F4C] tabular-nums">
-                        Step {stepNumber}
-                      </span>
-                      {step?.timestamp && (
-                        <span className="font-mono text-[11px] font-medium text-[#9A6017] tabular-nums">
-                          {step.timestamp}
-                        </span>
-                      )}
-                      {someMissingTranslation && !hasTranslationForStep(step, language) && (
-                        <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1 py-0 text-[9px] font-medium text-[#4B4F4C] leading-tight">
-                          Original
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Step Content */}
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <p
-                        key={`${stepNumber}-${language}`}
-                        className={`text-fade text-sm leading-relaxed text-[#111312] ${
-                          language === "hindi" ? "text-[15px]" : ""
-                        }`}
-                      >
-                        {inlineNode}
-                      </p>
-
-                      {unmatchedItems.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {unmatchedItems.map((item, idx) =>
-                            renderInlinePill(
-                              item,
-                              multiplier,
-                              `u-${stepNumber}-${idx}`,
-                              settleKey
-                            )
-                          )}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        {typeof step?.visual_cue === "string" &&
-                        step.visual_cue.trim().length > 0 ? (
-                          <p className="inline-flex items-start gap-1.5 text-xs text-[#4B4F4C]">
-                            <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#16382C]" />
-                            <span>
-                              <span className="font-medium text-[#2A2D2B]">Visual cue:</span>{" "}
-                              {step.visual_cue.trim()}
-                            </span>
-                          </p>
-                        ) : (
-                          <span />
-                        )}
-
-                        {hasDetails && (
-                          <button
-                            type="button"
-                            onClick={() => toggleStep(stepNumber)}
-                            aria-expanded={isExpanded}
-                            aria-controls={`step-detail-${stepNumber}`}
-                            className="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 -mr-1.5 text-xs text-[#4B4F4C] hover:text-[#111312] hover:bg-[#EFEDE7] transition-colors cursor-pointer"
-                          >
-                            <span>{isExpanded ? "Hide stats" : "Stats"}</span>
-                            <ChevronDown
-                              className={`h-3.5 w-3.5 transition-transform duration-200 ease-out ${
-                                isExpanded ? "rotate-180" : ""
-                              }`}
-                            />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Smooth CSS grid accordion for statistical provenance */}
-                      {hasDetails && (
-                        <div
-                          id={`step-detail-${stepNumber}`}
-                          data-open={isExpanded ? "true" : "false"}
-                          aria-hidden={!isExpanded}
-                          className="accordion-shell"
-                        >
-                          <div className="accordion-inner">
-                            <div className="rounded-[3px] border border-[#D8D3C9] bg-[#F7F5F0] px-3 py-2 space-y-1.5">
-                              {filledItems.map((item, idx) => {
-                                const provenance = getProvenanceLabel(item, multiplier);
-                                return (
-                                  <div
-                                    key={`${item?.phrase ?? "item"}-${idx}`}
-                                    className="flex flex-wrap items-center justify-between gap-2 text-xs"
-                                  >
-                                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                      <span className="font-medium text-[#111312]">
-                                        &ldquo;{item?.phrase ?? ""}&rdquo;
-                                      </span>
-                                      <span className="font-mono font-medium text-[#9A6017] tabular-nums">
-                                        {formatRange(item, multiplier)} | best:{" "}
-                                        {formatBest(item, multiplier)}
-                                      </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2.5 text-[#4B4F4C]">
-                                      {provenance && (
-                                        <span className="font-mono text-[11px]">
-                                          {provenance}
-                                        </span>
-                                      )}
-                                      <span className="font-mono text-[11px] font-medium tabular-nums text-[#16382C]">
-                                        {formatPercent(item?.confidence)}
-                                      </span>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                              {filledItems.some((i) => i?.review_note) && (
-                                <p className="pt-1 border-t border-[#D8D3C9] text-[11px] text-[#7E1F20]">
-                                  {filledItems
-                                    .filter((i) => i?.review_note)
-                                    .map(
-                                      (i) =>
-                                        `${i?.ingredient_name ?? i?.phrase ?? "Item"}: ${i?.review_note}`
-                                    )
-                                    .join(" · ")}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-
-        {/* Compact Ingredients Summary Table */}
+        {/* Ingredients Table */}
         <section
           aria-labelledby="ingredients-heading"
-          className="px-4 sm:px-5 pb-4 space-y-3"
+          className="p-4 sm:p-5 pb-3 space-y-2.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-baseline justify-between gap-2">
             <h3
               id="ingredients-heading"
               className="scroll-mt-16 text-sm font-medium text-[#111312]"
             >
-              Ingredients summary{scaledAnchor ? ` (${scaledAnchor} base)` : ""}
+              {copy.ingredients} ({ingredients.length})
             </h3>
             <span className="text-xs text-[#676B66]">
               Click a row to jump to its step
@@ -799,48 +719,38 @@ export function RecipeOutput({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#D8D3C9] bg-[#F3F1EC] text-[#4B4F4C]">
-                  <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">
-                    Ingredient
+                  <th
+                    scope="col"
+                    className="py-2.5 px-3 font-medium whitespace-nowrap"
+                  >
+                    {copy.ingredientCol}
                   </th>
-                  <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">
-                    Original Phrase
-                  </th>
-                  <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap text-right">
-                    Predicted Range
-                  </th>
-                  <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap text-right">
-                    Best Estimate
-                  </th>
-                  <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap text-right">
-                    Confidence
+                  <th
+                    scope="col"
+                    className="py-2.5 px-3 font-medium whitespace-nowrap text-right"
+                  >
+                    {copy.qtyCol}
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4DFD6]">
-                {ingredients.map((item, ingIdx) => {
-                  const safeName = item?.name?.trim() || "Ingredient";
-                  const safePhrase = item?.original_phrase?.trim() || "";
-                  const flagged = Boolean(item?.flag_for_review);
+                {ingredients.map((item, idx) => {
+                  const name =
+                    getLocalizedValue(item.name, language) || "Ingredient";
+                  const note = getLocalizedValue(item.note, language);
+                  const qty = formatRefinedIngredientQuantity(item, multiplier);
                   const linkedStep = findStepForIngredient(
-                    recipe,
-                    safeName,
-                    item.distinct_phrases.length > 0
-                      ? item.distinct_phrases
-                      : safePhrase
-                        ? [safePhrase]
-                        : []
+                    steps,
+                    item,
+                    language
                   );
-                  const statsNote =
-                    item?.is_fixed && item.stats_low_g != null && item.stats_high_g != null
-                      ? `stats ${formatNumber(scaleValue(item.stats_low_g, multiplier))}–${formatNumber(scaleValue(item.stats_high_g, multiplier))} ${item.unit || "g"}, n=${item.sample_size}`
-                      : item?.stat_method && item.sample_size
-                        ? `${item.stat_method}, n=${item.sample_size}`
-                        : item?.stat_method ?? null;
 
                   return (
                     <tr
-                      key={`${safeName}-${safePhrase}-${ingIdx}`}
-                      onClick={linkedStep ? () => jumpToStep(linkedStep) : undefined}
+                      key={item.id || `${name}-${idx}`}
+                      onClick={
+                        linkedStep ? () => jumpToStep(linkedStep) : undefined
+                      }
                       onKeyDown={
                         linkedStep
                           ? (e) => {
@@ -852,60 +762,38 @@ export function RecipeOutput({
                           : undefined
                       }
                       tabIndex={linkedStep ? 0 : undefined}
-                      className={`transition-colors duration-150 hover:bg-[#F3F1EC] focus-visible:bg-[#F3F1EC] ${
+                      className={`transition-colors duration-150 hover:bg-[#FAF9F6] focus-visible:bg-[#FAF9F6] ${
                         linkedStep ? "cursor-pointer" : ""
-                      } ${flagged ? "border-l-2 border-l-[#7E1F20] bg-[#FAF0EF]/60" : ""}`}
+                      }`}
                     >
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-[#111312]">
-                            {safeName}
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`font-medium text-[#111312] ${
+                              language === "hindi" ? "text-[13px]" : ""
+                            }`}
+                          >
+                            {name}
                           </span>
-                          {item.occurrences > 1 && (
-                            <span
-                              title={`Merged from ${item.occurrences} transcript mentions`}
-                              className="inline-flex items-center rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1 py-0 font-mono text-[10px] font-medium text-[#4B4F4C] tabular-nums"
-                            >
-                              x{item.occurrences}
-                            </span>
-                          )}
-                          {flagged && (
-                            <span className="inline-flex items-center rounded-[2px] border border-[#DEB5B2] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-medium text-[#7E1F20]">
-                              Verify
+                          {item.is_optional && (
+                            <span className="inline-flex items-center rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0 text-[10px] font-medium text-[#4B4F4C]">
+                              {copy.optional}
                             </span>
                           )}
                         </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-[#4B4F4C] max-w-[260px] break-words">
-                        {safePhrase ? (
-                          <span className="text-[#111312]">&ldquo;{safePhrase}&rdquo;</span>
-                        ) : (
-                          <span className="text-[#676B66]">-</span>
-                        )}
-                        {statsNote && (
-                          <span className="block font-mono text-[10px] text-[#676B66]">
-                            {statsNote}
-                          </span>
+                        {note && (
+                          <p className="mt-0.5 text-[11px] text-[#676B66] leading-snug">
+                            {note}
+                          </p>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#111312] whitespace-nowrap">
-                        {formatRange(item, multiplier)}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#9A6017] font-medium whitespace-nowrap">
-                        {item.low_g == null &&
-                        item.best_g == null &&
-                        item.high_g == null ? (
-                          <span className="text-[#676B66]">-</span>
-                        ) : (
-                          formatBest(item, multiplier)
-                        )}
-                      </td>
-                      <td
-                        className={`py-2.5 px-3 font-mono tabular-nums text-right whitespace-nowrap font-medium ${
-                          flagged ? "text-[#7E1F20]" : "text-[#16382C]"
-                        }`}
-                      >
-                        {formatPercent(item?.confidence)}
+                      <td className="py-2.5 px-3 text-right align-top whitespace-nowrap">
+                        <span
+                          key={`${item.id}-${settleKey}`}
+                          className="value-settle inline-block rounded-[3px] border border-[#DFC99D] bg-[#F8F1E3] px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#7C4B10]"
+                        >
+                          {qty}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -915,23 +803,133 @@ export function RecipeOutput({
           </div>
         </section>
 
-        {/* Upgraded Print / Shopping List Export Footer */}
+        {/* Crisp Synthesized Cooking Steps */}
+        <section
+          aria-labelledby="steps-heading"
+          className="px-4 sm:px-5 py-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3
+              id="steps-heading"
+              className="scroll-mt-16 text-sm font-medium text-[#111312]"
+            >
+              {copy.steps} ({steps.length})
+            </h3>
+            <span className="text-xs text-[#676B66]">
+              {formatLanguageLabel(language)}
+            </span>
+          </div>
+
+          <ol className="flex flex-col divide-y divide-[#E4DFD6] border-t border-b border-[#D8D3C9]">
+            {steps.map((step, idx) => {
+              const stepOrder =
+                typeof step.order === "number" && Number.isFinite(step.order)
+                  ? step.order
+                  : idx + 1;
+              const isSpotlighted = spotlightStep === stepOrder;
+              const timestampLabel =
+                typeof step.timestamp_sec === "number" &&
+                Number.isFinite(step.timestamp_sec)
+                  ? formatTimestampSec(step.timestamp_sec)
+                  : null;
+              const cue =
+                typeof step.visual_cue === "string"
+                  ? step.visual_cue.trim()
+                  : "";
+
+              return (
+                <li
+                  key={stepOrder}
+                  id={`recipe-step-${stepOrder}`}
+                  className={`scroll-mt-20 py-3.5 sm:px-2 transition-colors duration-200 hover:bg-[#FAF9F6] ${
+                    isSpotlighted ? "step-spotlight" : ""
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex flex-col items-start gap-1 shrink-0 w-12 pt-0.5">
+                      <span className="font-mono text-xs font-semibold text-[#16382C] tabular-nums">
+                        {String(stepOrder).padStart(2, "0")}
+                      </span>
+                      {timestampLabel && (
+                        <span className="font-mono text-[10px] font-medium text-[#9A6017] tabular-nums">
+                          {timestampLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p
+                        key={`step-${stepOrder}-${language}`}
+                        className={`text-fade leading-relaxed text-[#111312] ${
+                          language === "hindi" ? "text-[15px]" : "text-sm"
+                        }`}
+                      >
+                        {step.text}
+                      </p>
+
+                      {cue && (
+                        <p className="inline-flex items-start gap-1.5 rounded-[3px] border border-[#E4DFD6] bg-[#F7F5F0] px-2 py-1 text-xs text-[#4B4F4C]">
+                          <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#16382C]" />
+                          <span>
+                            <span className="font-medium text-[#2A2D2B]">
+                              {copy.cue}:
+                            </span>{" "}
+                            {cue}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        {/* Chef Tips */}
+        {tips.length > 0 && (
+          <section
+            aria-labelledby="tips-heading"
+            className="px-4 sm:px-5 pb-5 space-y-2.5"
+          >
+            <h3
+              id="tips-heading"
+              className="scroll-mt-16 inline-flex items-center gap-1.5 text-sm font-medium text-[#111312]"
+            >
+              <Lightbulb className="h-4 w-4 text-[#9A6017]" />
+              <span>{copy.tips}</span>
+            </h3>
+            <ul className="rounded-[4px] border border-[#E4DFD6] bg-[#FAF9F6] divide-y divide-[#E4DFD6]">
+              {tips.map((tip, idx) => (
+                <li
+                  key={`tip-${idx}-${language}`}
+                  className={`text-fade px-3.5 py-2.5 text-[#2A2D2B] leading-relaxed ${
+                    language === "hindi" ? "text-[14px]" : "text-xs"
+                  }`}
+                >
+                  {tip}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {exportFooter}
       </div>
 
-      {/* True Vector Print-Ready 1-Page Recipe Card (hidden on screen) */}
+      {/* Vector Print-Ready Recipe Card (hidden on screen, shown on PDF/Print) */}
       <RecipePrintCard
-        recipe={recipe}
+        recipe={refinedRecipe}
         language={language}
         multiplier={multiplier}
       />
 
-      {/* Minimal Raw JSON Modal for developers / judges */}
+      {/* Refined vs Raw Backend JSON Modal for developers / judges */}
       {jsonModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="raw-json-title"
+          aria-labelledby="json-modal-title"
           className="print:hidden fixed inset-0 z-50 flex items-center justify-center bg-[#111312]/45 p-4"
           onClick={() => setJsonModalOpen(false)}
         >
@@ -939,10 +937,40 @@ export function RecipeOutput({
             className="panel-enter w-full max-w-2xl max-h-[85vh] flex flex-col rounded-[4px] border border-[#CCC6BA] bg-[#FFFFFF] shadow-[0_12px_40px_rgba(17,19,18,0.16)] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#D8D3C9] bg-[#EFEDE7]">
-              <h3 id="raw-json-title" className="text-sm font-medium text-[#111312]">
-                Raw recipe JSON ({multiplier}x)
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[#D8D3C9] bg-[#EFEDE7]">
+              <div className="flex items-center gap-3">
+                <h3
+                  id="json-modal-title"
+                  className="text-sm font-medium text-[#111312]"
+                >
+                  Recipe JSON ({multiplier}x)
+                </h3>
+                <div className="inline-flex rounded-[3px] border border-[#C7C0B3] bg-[#E5E1D9] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setJsonTab("refined")}
+                    className={`px-2 py-0.5 rounded-[2px] font-medium cursor-pointer transition-colors ${
+                      jsonTab === "refined"
+                        ? "bg-[#111312] text-[#FFFFFF]"
+                        : "text-[#3D413E] hover:text-[#111312]"
+                    }`}
+                  >
+                    Refined
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setJsonTab("raw")}
+                    disabled={!rawRecipe}
+                    className={`px-2 py-0.5 rounded-[2px] font-medium cursor-pointer transition-colors disabled:opacity-40 ${
+                      jsonTab === "raw"
+                        ? "bg-[#111312] text-[#FFFFFF]"
+                        : "text-[#3D413E] hover:text-[#111312]"
+                    }`}
+                  >
+                    Raw backend
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setJsonModalOpen(false)}
@@ -953,12 +981,18 @@ export function RecipeOutput({
               </button>
             </div>
             <pre className="flex-1 overflow-auto p-4 font-mono text-[11px] leading-relaxed text-[#111312] bg-[#FAF9F6]">
-              {rawJsonText}
+              {activeJsonText}
             </pre>
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[#D8D3C9] bg-[#FFFFFF]">
               <button
                 type="button"
-                onClick={() => void handleCopyRawJson()}
+                onClick={() =>
+                  void copyToClipboard(
+                    activeJsonText,
+                    setCopyJsonState,
+                    copyJsonTimerRef
+                  )
+                }
                 className="inline-flex h-[34px] items-center justify-center rounded-[4px] border border-[#BEB7AA] bg-[#FFFFFF] px-3 text-xs font-medium text-[#111312] hover:border-[#16382C] hover:text-[#16382C] transition-colors cursor-pointer"
               >
                 {copyJsonState === "copied"
@@ -969,7 +1003,7 @@ export function RecipeOutput({
               </button>
               <button
                 type="button"
-                onClick={handleDownloadRawJson}
+                onClick={handleDownloadJson}
                 className="inline-flex h-[34px] items-center justify-center rounded-[4px] bg-[#16382C] px-3 text-xs font-medium text-[#FFFFFF] hover:bg-[#0F281F] transition-colors cursor-pointer"
               >
                 Download JSON
