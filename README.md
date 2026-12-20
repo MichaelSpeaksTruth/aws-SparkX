@@ -1,12 +1,13 @@
-# Andaaz Se
+# Pinch-to-Gram
 
-Andaaz Se converts Hinglish cooking videos into structured recipes with statistically imputed gram ranges. Spoken cooking instructions often use vague phrases such as "thoda sa", "andaaz se", "chutki bhar", and "bahut sara". The system transcribes the audio, detects dish and ingredient mentions, scales vague quantities against a reference ingredient weight, adds optional visual cues from sampled video frames, and publishes a JSON recipe for the web interface.
+Pinch-to-Gram converts Hinglish cooking videos into structured recipes with statistically imputed gram ranges. Spoken cooking instructions often use vague phrases such as "thoda sa", "andaaz se", "chutki bhar", and "bahut sara". The system transcribes the audio, detects dish and ingredient mentions, scales vague quantities against a reference ingredient weight, adds optional visual cues from sampled video frames, and publishes a JSON recipe for the web interface.
 
-In HTTP headers and the web interface, the project also appears as `pinch-to-gram/1.0` and `Pinch to Gram` (browser title: `SparkX : Pinch-to-Gram`).
+Built by team SparkX. HTTP requests use the header `User-Agent: pinch-to-gram/1.0`, and the web interface uses the browser title `SparkX : Pinch-to-Gram`.
 
 | Property | Value |
 |---|---|
-| Project name | Andaaz Se (`pinch-to-gram/1.0`) |
+| Product name | Pinch-to-Gram (`pinch-to-gram/1.0`) |
+| Team | SparkX |
 | Live frontend URL | https://aws-sparkx.amplify.app |
 | Frontend framework | Next.js 15 (App Router, `output: "standalone"` on AWS Amplify) |
 | AWS Region | `ap-southeast-2` |

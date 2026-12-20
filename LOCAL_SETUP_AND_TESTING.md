@@ -1,6 +1,6 @@
 # Local Setup and Testing Guide
 
-This guide explains how to clone the Andaaz Se repository, run each component locally, and verify the deployed AWS pipeline. Commands use POSIX shell syntax (bash or zsh) unless a Windows PowerShell equivalent is shown.
+This guide explains how to clone the Pinch-to-Gram (SparkX) repository, run each component locally, and verify the deployed AWS pipeline. Commands use POSIX shell syntax (bash or zsh) unless a Windows PowerShell equivalent is shown.
 
 ## 1. Prerequisites
 
