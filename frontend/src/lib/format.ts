@@ -41,8 +41,45 @@ export function formatWeight(
   return `${formatNumber(value)} ${safeUnit}`;
 }
 
+const SEASONING_NAMES = new Set<string>([
+  "namak",
+  "salt",
+  "mirch",
+  "chilli",
+  "chili",
+  "lal_mirch",
+  "kali_mirch",
+  "elaichi",
+  "cardamom",
+  "cheeni",
+  "sugar",
+  "haldi",
+  "turmeric",
+  "jeera",
+  "cumin",
+  "hing",
+  "ajwain",
+  "masala",
+  "garam_masala",
+  "chat_masala",
+]);
+
+export function formatUnresolvedLabel(name?: string | null): string {
+  const normalized =
+    typeof name === "string"
+      ? name.trim().toLowerCase().replace(/\s+/g, "_")
+      : "";
+  if (normalized && SEASONING_NAMES.has(normalized)) {
+    return "To taste";
+  }
+  return "As needed (check video)";
+}
+
 export function formatRange(
-  item: Pick<RecipeIngredient | FilledItem, "low_g" | "best_g" | "high_g" | "unit" | "is_fixed">,
+  item: Pick<RecipeIngredient | FilledItem, "low_g" | "best_g" | "high_g" | "unit" | "is_fixed"> & {
+    name?: string | null;
+    ingredient_name?: string | null;
+  },
   multiplier: ServingMultiplier
 ): string {
   const unit = item?.unit?.trim() || "g";
@@ -67,7 +104,7 @@ export function formatRange(
   if (hasHigh) {
     return `${formatNumber(scaleValue(item.high_g as number, multiplier))} ${unit}`;
   }
-  return "Unresolved";
+  return formatUnresolvedLabel(item?.name ?? item?.ingredient_name);
 }
 
 export function formatBest(

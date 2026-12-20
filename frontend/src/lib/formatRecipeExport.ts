@@ -1,5 +1,6 @@
 import {
   formatNumber,
+  formatUnresolvedLabel,
   getStepText,
   scaleValue,
 } from "@/lib/format";
@@ -278,7 +279,12 @@ export function aggregateIngredients(
 }
 
 export function formatScaledRangeSafe(
-  item: Pick<RecipeIngredient, "low_g" | "best_g" | "high_g" | "unit" | "is_fixed"> | null | undefined,
+  item:
+    | (Pick<RecipeIngredient, "low_g" | "best_g" | "high_g" | "unit" | "is_fixed"> & {
+        name?: string | null;
+      })
+    | null
+    | undefined,
   multiplier: ServingMultiplier
 ): string {
   const unit = cleanText(item?.unit) || "g";
@@ -306,7 +312,7 @@ export function formatScaledRangeSafe(
   if (hasHigh) {
     return `${formatNumber(scaleValue(item.high_g as number, multiplier))} ${unit}`;
   }
-  return "To taste";
+  return formatUnresolvedLabel(item?.name);
 }
 
 export function formatLanguageLabel(language: LanguageMode): string {

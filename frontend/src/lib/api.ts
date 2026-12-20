@@ -133,6 +133,22 @@ export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
         const filledItems = Array.isArray(step.filled_items)
           ? (step.filled_items.filter(isRecord) as unknown as FilledItem[])
           : [];
+        const visualCue =
+          typeof step.visual_cue === "string" &&
+          step.visual_cue.trim().length > 0
+            ? step.visual_cue.trim()
+            : typeof step.cue === "string" && step.cue.trim().length > 0
+              ? step.cue.trim()
+              : null;
+        const frameUrl =
+          typeof step.frame_url === "string" && step.frame_url.trim().length > 0
+            ? step.frame_url.trim()
+            : null;
+        const frameS3Uri =
+          typeof step.frame_s3_uri === "string" &&
+          step.frame_s3_uri.trim().length > 0
+            ? step.frame_s3_uri.trim()
+            : null;
 
         return {
           ...(step as unknown as RecipeStep),
@@ -146,6 +162,9 @@ export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
             typeof step.text_english === "string" ? step.text_english : "",
           text_hindi:
             typeof step.text_hindi === "string" ? step.text_hindi : "",
+          visual_cue: visualCue,
+          ...(frameUrl ? { frame_url: frameUrl } : {}),
+          ...(frameS3Uri ? { frame_s3_uri: frameS3Uri } : {}),
           filled_items: filledItems,
         };
       })

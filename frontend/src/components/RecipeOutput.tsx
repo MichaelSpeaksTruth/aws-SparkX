@@ -60,6 +60,8 @@ function renderInlinePill(
   const isFlagged = item.flag_for_review;
   const bestLabel = formatBest(item, multiplier);
   const rangeLabel = formatRange(item, multiplier);
+  const isUnresolved =
+    item.low_g == null && item.best_g == null && item.high_g == null;
 
   return (
     <span
@@ -74,7 +76,11 @@ function renderInlinePill(
         {item.phrase}
       </span>
       <span className="font-mono text-[11px] tabular-nums font-medium">
-        {item.is_fixed ? bestLabel : `${rangeLabel} (${bestLabel})`}
+        {isUnresolved
+          ? rangeLabel
+          : item.is_fixed
+            ? bestLabel
+            : `${rangeLabel} (${bestLabel})`}
       </span>
       {isFlagged && (
         <span className="inline-flex items-center rounded-[2px] border border-[#DEB5B2] bg-[#FFFFFF] px-1 py-0 text-[10px] font-sans font-medium text-[#7E1F20] self-center">
@@ -679,12 +685,13 @@ export function RecipeOutput({
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        {step?.visual_cue ? (
+                        {typeof step?.visual_cue === "string" &&
+                        step.visual_cue.trim().length > 0 ? (
                           <p className="inline-flex items-start gap-1.5 text-xs text-[#4B4F4C]">
                             <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#16382C]" />
                             <span>
                               <span className="font-medium text-[#2A2D2B]">Visual cue:</span>{" "}
-                              {step.visual_cue}
+                              {step.visual_cue.trim()}
                             </span>
                           </p>
                         ) : (
@@ -885,7 +892,13 @@ export function RecipeOutput({
                         {formatRange(item, multiplier)}
                       </td>
                       <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#9A6017] font-medium whitespace-nowrap">
-                        {formatBest(item, multiplier)}
+                        {item.low_g == null &&
+                        item.best_g == null &&
+                        item.high_g == null ? (
+                          <span className="text-[#676B66]">-</span>
+                        ) : (
+                          formatBest(item, multiplier)
+                        )}
                       </td>
                       <td
                         className={`py-2.5 px-3 font-mono tabular-nums text-right whitespace-nowrap font-medium ${
