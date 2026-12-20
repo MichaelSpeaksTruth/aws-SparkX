@@ -9,7 +9,7 @@ export const PIPELINE_STAGES: PipelineStageDef[] = [
   {
     id: "TRANSCRIBING",
     label: "Transcribing audio",
-    detail: "Amazon Transcribe / Indic Whisper",
+    detail: "",
   },
   {
     id: "DETECTING",

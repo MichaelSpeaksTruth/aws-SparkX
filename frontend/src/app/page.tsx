@@ -9,7 +9,7 @@ const INTEGRATIONS = [
   },
   {
     name: "Amazon Transcribe",
-    role: "Speech-to-text with Indic Whisper fallback for Hindi and Hinglish",
+    role: "Speech-to-text for Hindi and Hinglish",
   },
   {
     name: "Strands Agents on Bedrock",

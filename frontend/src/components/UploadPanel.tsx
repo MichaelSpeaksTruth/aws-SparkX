@@ -63,6 +63,54 @@ function getStageState(
   return "pending";
 }
 
+const MAX_MEDIA_DURATION_SEC = 25 * 60;
+const DURATION_LIMIT_MESSAGE =
+  "Request can't be approved as we currently can only analyse up to 25 min audio/video length.";
+
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
+function probeMediaDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const mediaEl = document.createElement(isVideoFile(file) ? "video" : "audio");
+    const objectUrl = URL.createObjectURL(file);
+    mediaEl.preload = "metadata";
+
+    const cleanup = () => {
+      mediaEl.onloadedmetadata = null;
+      mediaEl.onerror = null;
+      mediaEl.removeAttribute("src");
+      URL.revokeObjectURL(objectUrl);
+    };
+
+    const timer = window.setTimeout(() => {
+      cleanup();
+      resolve(null);
+    }, 5000);
+
+    mediaEl.onloadedmetadata = () => {
+      window.clearTimeout(timer);
+      const duration = Number.isFinite(mediaEl.duration) ? mediaEl.duration : null;
+      cleanup();
+      resolve(duration);
+    };
+
+    mediaEl.onerror = () => {
+      window.clearTimeout(timer);
+      cleanup();
+      resolve(null);
+    };
+
+    mediaEl.src = objectUrl;
+  });
+}
+
 export function UploadPanel({
   selectedFile,
   onSelectFile,
@@ -80,10 +128,13 @@ export function UploadPanel({
   const [isDragging, setIsDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [durationSec, setDurationSec] = useState<number | null>(null);
+  const [isCheckingDuration, setIsCheckingDuration] = useState(false);
 
   useEffect(() => {
     if (!selectedFile) {
       setPreviewUrl(null);
+      setDurationSec(null);
       return;
     }
     const url = URL.createObjectURL(selectedFile);
@@ -93,20 +144,59 @@ export function UploadPanel({
     };
   }, [selectedFile]);
 
-  function handleIncomingFile(file: File | null | undefined) {
+  function rejectOverDuration() {
+    setFileError(DURATION_LIMIT_MESSAGE);
+    setDurationSec(null);
+    onSelectFile(null);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  async function handleIncomingFile(file: File | null | undefined) {
     if (!file) return;
     if (!isAcceptedMediaFile(file)) {
       setFileError(
         "Unsupported file type. Choose .mp4, .webm, .mp3, .wav, or .m4a."
       );
+      if (inputRef.current) inputRef.current.value = "";
       return;
     }
+
     setFileError(null);
+    setDurationSec(null);
+    setIsCheckingDuration(true);
+    const probed = await probeMediaDuration(file);
+    setIsCheckingDuration(false);
+
+    if (probed !== null && probed > MAX_MEDIA_DURATION_SEC) {
+      rejectOverDuration();
+      return;
+    }
+
+    setDurationSec(probed);
     onSelectFile(file);
+  }
+
+  function handlePreviewMetadata(e: React.SyntheticEvent<HTMLMediaElement>) {
+    const duration = e.currentTarget.duration;
+    if (!Number.isFinite(duration)) return;
+    if (duration > MAX_MEDIA_DURATION_SEC) {
+      rejectOverDuration();
+      return;
+    }
+    setDurationSec(duration);
+  }
+
+  function handleProcessClick() {
+    if (durationSec !== null && durationSec > MAX_MEDIA_DURATION_SEC) {
+      rejectOverDuration();
+      return;
+    }
+    onProcess();
   }
 
   function handleRemoveFile() {
     setFileError(null);
+    setDurationSec(null);
     onSelectFile(null);
     if (inputRef.current) inputRef.current.value = "";
   }
@@ -114,8 +204,9 @@ export function UploadPanel({
   const isFailed = pipelineStatus === "FAILED";
   const visibleError = fileError || errorMessage;
 
-  const phaseLabel =
-    uploadPhase === "requesting-url"
+  const phaseLabel = isCheckingDuration
+    ? "Checking length..."
+    : uploadPhase === "requesting-url"
       ? "Requesting upload URL..."
       : uploadPhase === "uploading"
         ? "Uploading to S3..."
@@ -204,6 +295,7 @@ export function UploadPanel({
                     </p>
                     <p className="font-mono text-xs text-[#676B66]">
                       {formatFileSize(selectedFile.size)}
+                      {durationSec !== null ? ` · ${formatDuration(durationSec)}` : ""}
                     </p>
                   </div>
                 </div>
@@ -225,6 +317,7 @@ export function UploadPanel({
                       src={previewUrl}
                       controls
                       preload="metadata"
+                      onLoadedMetadata={handlePreviewMetadata}
                       className="w-full max-h-48 rounded-[2px] bg-[#111312]"
                     />
                   ) : (
@@ -232,6 +325,7 @@ export function UploadPanel({
                       src={previewUrl}
                       controls
                       preload="metadata"
+                      onLoadedMetadata={handlePreviewMetadata}
                       className="w-full h-10"
                     />
                   )}
@@ -245,8 +339,8 @@ export function UploadPanel({
         <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2">
           <button
             type="button"
-            onClick={onProcess}
-            disabled={!selectedFile || isProcessing}
+            onClick={handleProcessClick}
+            disabled={!selectedFile || isProcessing || isCheckingDuration}
             className="flex-1 inline-flex h-[38px] items-center justify-center gap-2 rounded-[4px] bg-[#16382C] px-3.5 text-sm font-medium text-[#FFFFFF] hover:bg-[#0F281F] active:scale-[0.99] disabled:border disabled:border-[#CCC6BA] disabled:bg-[#E7E3DC] disabled:text-[#676B66] disabled:cursor-not-allowed transition-all duration-150 cursor-pointer"
           >
             {isProcessing ? (
@@ -380,9 +474,11 @@ export function UploadPanel({
                   >
                     {stage.label}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#676B66]">
-                    {stage.detail}
-                  </p>
+                  {stage.detail && (
+                    <p className="mt-0.5 text-xs text-[#676B66]">
+                      {stage.detail}
+                    </p>
+                  )}
                 </div>
               </li>
             );

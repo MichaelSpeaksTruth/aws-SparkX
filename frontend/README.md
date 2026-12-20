@@ -42,7 +42,7 @@ For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "stan
 ## Application Flow
 
 - **Upload & Pipeline Rail (`src/components/UploadPanel.tsx`)**:
-  - Accepts `.mp4`, `.webm`, `.mp3`, `.wav`, and `.m4a` via drag-and-drop or keyboard/click picker with native HTML5 `<video>` / `<audio>` preview.
+  - Accepts `.mp4`, `.webm`, `.mp3`, `.wav`, and `.m4a` up to **25 minutes** (checked locally via media metadata before upload; longer clips are rejected inline) via drag-and-drop or keyboard/click picker with native HTML5 `<video>` / `<audio>` preview and duration readout.
   - Clicking **Process Recipe**:
     1. Calls `POST {NEXT_PUBLIC_API_URL}/upload-url` with `{ fileName, contentType }` to receive `{ jobId, uploadUrl }`.
     2. Uploads the raw media file directly to S3 with `PUT uploadUrl`.
