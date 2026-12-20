@@ -47,15 +47,13 @@ interface RecipeOutputProps {
   refinementModel?: string;
   fallbackReason?: string;
   language: LanguageMode;
-  multiplier: ServingMultiplier;
-  onMultiplierChange: (next: ServingMultiplier) => void;
   onLoadDemo: () => void;
   onRerefine: () => void;
   onClear: () => void;
   isDemoActive: boolean;
 }
 
-const MULTIPLIERS: ServingMultiplier[] = [0.5, 1, 1.5, 2];
+const DEFAULT_MULTIPLIER: ServingMultiplier = 1;
 
 const UI_COPY: Record<
   LanguageMode,
@@ -149,13 +147,12 @@ export function RecipeOutput({
   refinementModel,
   fallbackReason,
   language,
-  multiplier,
-  onMultiplierChange,
   onLoadDemo,
   onRerefine,
   onClear,
   isDemoActive,
 }: RecipeOutputProps) {
+  const multiplier = DEFAULT_MULTIPLIER;
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
   const [spotlightStep, setSpotlightStep] = useState<number | null>(null);
   const [copyIngState, setCopyIngState] = useState<"idle" | "copied" | "error">("idle");
@@ -186,17 +183,6 @@ export function RecipeOutput({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [jsonModalOpen]);
-
-  const activeMultIndex = MULTIPLIERS.indexOf(multiplier);
-
-  function handleMultiplierKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const delta = e.key === "ArrowRight" ? 1 : -1;
-    const nextIdx =
-      (activeMultIndex + delta + MULTIPLIERS.length) % MULTIPLIERS.length;
-    onMultiplierChange(MULTIPLIERS[nextIdx]);
-  }
 
   const ingredientsText = refinedRecipe
     ? formatRefinedIngredientsText(refinedRecipe, multiplier, language)
@@ -274,12 +260,7 @@ export function RecipeOutput({
   const exportFooter = (
     <div className="print:hidden flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-t border-[#D8D3C9] bg-[#FFFFFF]">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#4B4F4C]">
-        <span>
-          <span className="font-mono font-medium text-[#111312]">
-            {multiplier}x
-          </span>{" "}
-          · {formatLanguageLabel(language)}
-        </span>
+        <span>{formatLanguageLabel(language)}</span>
         {refinedRecipe && (
           <>
             <span aria-hidden="true" className="text-[#C5BEB2]">
@@ -570,43 +551,8 @@ export function RecipeOutput({
               )}
             </div>
 
-            {/* Scale Toggle + Re-refine + Clear */}
+            {/* Re-refine + Clear */}
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-[#4B4F4C]">Scale</span>
-              <div
-                role="radiogroup"
-                aria-label="Serving size multiplier"
-                onKeyDown={handleMultiplierKeyDown}
-                className="relative grid grid-cols-4 rounded-[4px] border border-[#C7C0B3] bg-[#EFEDE7] p-0.5 min-w-[172px]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="segmented-thumb pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/4)] rounded-[2px] bg-[#111312]"
-                  style={{
-                    transform: `translateX(${activeMultIndex * 100}%)`,
-                  }}
-                />
-                {MULTIPLIERS.map((value) => {
-                  const active = multiplier === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onMultiplierChange(value)}
-                      className={`relative z-10 rounded-[2px] px-2 py-1 font-mono text-xs tabular-nums text-center transition-colors duration-200 cursor-pointer ${
-                        active
-                          ? "text-[#FFFFFF] font-medium"
-                          : "text-[#3D413E] hover:text-[#111312]"
-                      }`}
-                    >
-                      {value}x
-                    </button>
-                  );
-                })}
-              </div>
-
               <button
                 type="button"
                 onClick={onRerefine}
@@ -710,9 +656,6 @@ export function RecipeOutput({
             >
               {copy.ingredients} ({ingredients.length})
             </h3>
-            <span className="text-xs text-[#676B66]">
-              Click a row to jump to its step
-            </span>
           </div>
 
           <div className="overflow-x-auto rounded-[4px] border border-[#D8D3C9] bg-[#FFFFFF]">
@@ -943,7 +886,7 @@ export function RecipeOutput({
                   id="json-modal-title"
                   className="text-sm font-medium text-[#111312]"
                 >
-                  Recipe JSON ({multiplier}x)
+                  Recipe JSON
                 </h3>
                 <div className="inline-flex rounded-[3px] border border-[#C7C0B3] bg-[#E5E1D9] p-0.5 text-[11px]">
                   <button

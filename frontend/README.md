@@ -72,9 +72,8 @@ For AWS Amplify Hosting (OpenNext adapter), `next.config.ts` uses `output: "stan
 
 - **Refined Recipe Output (`src/components/RecipeOutput.tsx`, `src/components/RecipePrintCard.tsx`)**:
   - **Hinglish | English | Hindi** toggle (sliding thumb, `ArrowLeft`/`ArrowRight` keyboard support) immediately switches title, ingredient names & notes, cooking steps, visual cue labels, and chef tips with **zero extra API calls**.
-  - **0.5x | 1x | 1.5x | 2x** scale toggle dynamically multiplies `grams.low`/`mid`/`high` (rounded to whole grams for `>= 10 g`, 1 decimal for `< 10 g`) and updates servings (`servings_base * scale`), exports, and PDF table values identically.
   - Compact collapsible **AI Refinements Applied** drawer showing `corrections_made`.
-  - Clickable ingredient rows jump smoothly to the matching cooking step and highlight it.
+  - Clean ingredients table displaying measured gram ranges at the base recipe scale (`1x`); clicking an ingredient row smoothly jumps to and highlights the matching cooking step.
   - **Copy Ingredients**, **Copy Recipe**, **WhatsApp** share link, **Re-refine** (bypasses `localStorage` cache), and **Download PDF** (vector print card via `window.print()` with `Noto Sans Devanagari` support).
   - **JSON** modal includes **Refined** and **Raw backend** tabs for inspection and download.
 

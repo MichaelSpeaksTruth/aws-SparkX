@@ -23,7 +23,6 @@ import type {
   RecipeStatus,
   RefinedRecipe,
   RefinementStatus,
-  ServingMultiplier,
 } from "@/types/recipe";
 
 const LANGUAGES: { id: LanguageMode; label: string }[] = [
@@ -42,7 +41,6 @@ interface RefinementMeta {
 
 export function AndaazWorkspace() {
   const [language, setLanguage] = useState<LanguageMode>("hinglish");
-  const [multiplier, setMultiplier] = useState<ServingMultiplier>(1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [pipelineStatus, setPipelineStatus] = useState<RecipeStatus | null>(null);
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>("idle");
@@ -274,7 +272,6 @@ export function AndaazWorkspace() {
     setIsDemoActive(false);
     setErrorMessage(null);
     setUploadPhase("idle");
-    setMultiplier(1);
     if (!selectedFile) {
       setPipelineStatus(null);
       setActiveJobId(null);
@@ -368,8 +365,6 @@ export function AndaazWorkspace() {
           refinementModel={refinementMeta.model}
           fallbackReason={refinementMeta.fallbackReason}
           language={language}
-          multiplier={multiplier}
-          onMultiplierChange={setMultiplier}
           onLoadDemo={handleLoadDemo}
           onRerefine={handleRerefine}
           onClear={handleClearRecipe}
