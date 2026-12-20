@@ -141,6 +141,7 @@ In `ComposeAgent`, the Step Functions `Parameters` block maps fields from prior 
 ```text
 aws-SparkX/
 ├── .gitignore                              Excludes virtualenvs, secrets, build output, node_modules, and NLP_pipeline/ingredient_aliases.csv.
+├── LICENSE                                 MIT License for Pinch-to-Gram (SparkX).
 ├── README.md                               Primary project and architecture documentation.
 ├── LOCAL_SETUP_AND_TESTING.md              Offline and AWS verification guide.
 │
@@ -360,7 +361,7 @@ Attribution lists verified real names only (no usernames or handles). Git histor
 |---|---|---|---|
 | Anurag Kumar Verma | Team coordination, Step Functions orchestration, AWS integration, debugging, frontend null safety, documentation | `andaaz-pipeline` state machine, `frontend/src/types/recipe.ts`, `frontend/src/lib/format.ts`, `frontend/src/components/RecipeOutput.tsx`, `README.md`, `LOCAL_SETUP_AND_TESTING.md` | Coordinated task alignment and cross-module integration across the team to maintain a consistent technical direction, orchestrated `andaaz-pipeline`, debugged `andaaz-transcribe` Groq Whisper S3 persistence, resolved `DetectAgent` inline/nested transcript handling and Python 3.12 `referencing` compatibility, integrated `Impute` 500.0 g anchor fallback and payload unwrapping, fixed `ComposeAgent` Step Functions JSONPath mappings, implemented Amplify frontend null-safety fixes, and wrote project documentation. |
 | Manish Kumar | NLP pipeline | `NLP_pipeline/andaaz_nlp.py`, `NLP_pipeline/llm_extractor.py`, `NLP_pipeline/handlers/detect_handler.py`, `NLP_pipeline/handlers/compose_handler.py`, `NLP_pipeline/schemas/`, `NLP_pipeline/evaluation/`, `NLP_pipeline/tests/` | Built the full Hinglish NLP pipeline, structured Bedrock LLM extractor with regex fallback, AWS `DetectAgent` and `ComposeAgent` Lambda handlers, JSON Schema contracts, and evaluation suite. |
-| Rudransh | ML / Data cleaning and statistical imputation | `data_cleaning/src/units.py`, `data_cleaning/src/clean.py`, `data_cleaning/src/stats.py`, `data_cleaning/src/vague_words.py`, `data_cleaning/src/lambda_impute/handler.py`, `data_cleaning/src/frame_sampler/handler.py`, `data_cleaning/out/*.csv` | Built the data cleaning pipeline, unit-to-gram normalization, per-kg statistical imputation model, CSV lookup tables, imputation Lambda handler, and ffmpeg/Bedrock frame sampler. |
+| Rudransh Omar | ML / Data cleaning and statistical imputation | `data_cleaning/src/units.py`, `data_cleaning/src/clean.py`, `data_cleaning/src/stats.py`, `data_cleaning/src/vague_words.py`, `data_cleaning/src/lambda_impute/handler.py`, `data_cleaning/src/frame_sampler/handler.py`, `data_cleaning/out/*.csv` | Built the data cleaning pipeline, unit-to-gram normalization, per-kg statistical imputation model, CSV lookup tables, imputation Lambda handler, and ffmpeg/Bedrock frame sampler. |
 | Souraneel Roy | AWS cloud integration | DynamoDB tables and AWS Bedrock integration | Collaborated on AWS DynamoDB and AWS Bedrock (Amazon Nova Lite) cloud integration. |
 
 ## Configuration and Environment Variables
@@ -626,6 +627,6 @@ For step-by-step instructions to run and verify each module locally and on AWS, 
 
 ## License and Maintenance
 
-No license file specified in this repository.
+This repository is licensed under the MIT License. See [LICENSE](./LICENSE).
 
 Maintenance updates should preserve the JSON Schema contracts under `NLP_pipeline/schemas/` and keep `data_cleaning/out/dish_ingredient_stats.csv` and `data_cleaning/out/vague_word_lookup.csv` synchronized with DynamoDB tables `DishIngredientStats` and `VagueWordLookup`.

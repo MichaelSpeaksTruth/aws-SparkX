@@ -28,7 +28,7 @@
 - Please confirm the actual Transcribe output object location/shape and ensure
   the transcript producer writes `job.transcript_s3_uri` before detect runs.
 
-## Rudransh — ML imputation and frame sampling
+## Rudransh Omar — ML imputation and frame sampling
 
 - The NLP path consumes this exact impute result shape:
   `{"request_id":"...", "results":[{"id":"q1","grams":{"low":1,"mid":2,"high":3},"confidence":0.8,"method":"dish_stats","n_recipes":20}],"warnings":[]}`.
