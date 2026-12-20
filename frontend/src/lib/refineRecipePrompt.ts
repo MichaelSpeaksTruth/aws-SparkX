@@ -46,7 +46,7 @@ Follow these rules strictly:
    - Only return fewer than 6 steps if the raw input genuinely contains only 1–3 tiny actions.
 4. Preserve visual cues:
    - Whenever any raw_step has a non-empty visual_cue, map it onto the corresponding step and include "source_order" (the raw step order number or array of numbers) so zero visual cues are lost.
-   - Keep visual_cue concise and concrete.
+   - Keep visual_cue concise and concrete, written in the SAME language/script as that step array ("hinglish" in Roman Hinglish, "english" in English, "hindi" in Devanagari Hindi).
 5. STRICT Language Separation across ALL THREE languages (ZERO leaks):
    - "steps_by_language.english": 100% pure English only. NEVER put Hindi or Hinglish words or sentences here (e.g., translate "dheemi aanch par bhoono" to "roast on low heat", "kadhai" may be "heavy-bottomed pan / wok (kadhai)" only once if needed, never Hinglish grammar or verbs).
    - "steps_by_language.hinglish": 100% clean Roman Hinglish (Latin alphabet ONLY, zero Devanagari characters).
@@ -97,9 +97,26 @@ Return ONLY valid JSON matching this exact schema:
 }`;
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const DEVANAGARI_GLOBAL_RE = /[\u0900-\u097F]/g;
+const LATIN_GLOBAL_RE = /[A-Za-z]/g;
+const HINGLISH_MARKER_RE =
+  /\b(sabse|pehle|daalo|daalein|dalo|dalein|kare|karein|karo|bhoono|bhuno|pakao|pakayein|milao|milayein|chalao|chalate|dheemi|dhimi|aanch|raho|rahein|jaaye|jaye|taiyar|taiyaar|samagri|banta|banega|maap|beech|sath|saath|mein|aur|nahi|zyada|thoda|bahut|halka|swaad|anusaar|chutki)\b/gi;
 const GROQ_MAX_TOKENS = 4096;
 const GROQ_TEMPERATURE = 0.15;
 const MIN_REQUIRED_STEPS_FOR_FULL_RECIPE = 4;
+
+export function isMostlyDevanagari(text: string): boolean {
+  const devanagariCount = (text.match(DEVANAGARI_GLOBAL_RE) ?? []).length;
+  if (devanagariCount === 0) return false;
+  const latinCount = (text.match(LATIN_GLOBAL_RE) ?? []).length;
+  return devanagariCount >= latinCount * 2;
+}
+
+function hasHinglishLeak(text: string): boolean {
+  const matches = text.match(HINGLISH_MARKER_RE) ?? [];
+  const unique = new Set(matches.map((m) => m.toLowerCase()));
+  return unique.size >= 2;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -482,8 +499,8 @@ export function normalizeRefinedRecipe(
 
   const chef_tips: Record<LanguageMode, string[]> = {
     hinglish: tipsHinglish,
-    english: tipsEnglish.length ? tipsEnglish : tipsHinglish,
-    hindi: tipsHindi.length ? tipsHindi : tipsHinglish,
+    english: tipsEnglish,
+    hindi: tipsHindi,
   };
 
   const corrections_made = Array.isArray(raw.corrections_made)
@@ -546,11 +563,35 @@ export function validateRefinedRecipeCompleteness(
     };
   }
 
+  if (recipe.steps_by_language.english.some((s) => hasHinglishLeak(s.text))) {
+    return {
+      valid: false,
+      minCount,
+      reason: "Hinglish words leaked into english steps",
+    };
+  }
+
   if (recipe.steps_by_language.hinglish.some((s) => DEVANAGARI_RE.test(s.text))) {
     return {
       valid: false,
       minCount,
       reason: "Devanagari script leaked into hinglish steps",
+    };
+  }
+
+  if (recipe.steps_by_language.hindi.some((s) => !isMostlyDevanagari(s.text))) {
+    return {
+      valid: false,
+      minCount,
+      reason: "One or more hindi steps are not written in Devanagari Hindi",
+    };
+  }
+
+  if (recipe.chef_tips.hindi.some((tip) => !isMostlyDevanagari(tip))) {
+    return {
+      valid: false,
+      minCount,
+      reason: "One or more hindi chef_tips are not written in Devanagari Hindi",
     };
   }
 

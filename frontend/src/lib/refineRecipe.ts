@@ -3,6 +3,7 @@ import {
   DEFAULT_GROQ_MODEL,
   buildRefineInputPayload,
   callGroqRefinement,
+  isMostlyDevanagari,
 } from "@/lib/refineRecipePrompt";
 import type {
   LanguageMode,
@@ -12,10 +13,10 @@ import type {
   RefinementResult,
 } from "@/types/recipe";
 
-const CACHE_PREFIX = "andaaz_refined_v2:";
+const CACHE_PREFIX = "andaaz_refined_v3:";
 
 interface CachedRefinement {
-  version: 2;
+  version: 3;
   model: string;
   refinedAt: string;
   recipe: RefinedRecipe;
@@ -40,7 +41,8 @@ function isValidRefinedRecipe(value: unknown): value is RefinedRecipe {
       Array.isArray(hindi) &&
       hinglish.length > 0 &&
       english.length === hinglish.length &&
-      hindi.length === hinglish.length
+      hindi.length === hinglish.length &&
+      hindi.every((s) => typeof s?.text === "string" && isMostlyDevanagari(s.text))
   );
 }
 
@@ -52,11 +54,11 @@ export function readCachedRefinement(jobId: string): CachedRefinement | null {
     const parsed = JSON.parse(raw) as Partial<CachedRefinement> | null;
     if (
       parsed &&
-      parsed.version === 2 &&
+      parsed.version === 3 &&
       isValidRefinedRecipe(parsed.recipe)
     ) {
       return {
-        version: 2,
+        version: 3,
         model: typeof parsed.model === "string" ? parsed.model : DEFAULT_GROQ_MODEL,
         refinedAt: typeof parsed.refinedAt === "string" ? parsed.refinedAt : "",
         recipe: parsed.recipe,
@@ -75,7 +77,7 @@ export function writeCachedRefinement(
 ): void {
   if (!jobId || typeof window === "undefined") return;
   try {
-    const payload: CachedRefinement = { version: 2, ...entry };
+    const payload: CachedRefinement = { version: 3, ...entry };
     window.localStorage.setItem(
       getRefinementCacheKey(jobId),
       JSON.stringify(payload)
