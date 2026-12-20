@@ -28,24 +28,24 @@ export function formatScaledRangeSafe(
   const hasBest = isFiniteNumber(item.best_g);
 
   if (item.is_fixed && hasBest) {
-    return `${formatNumber(scaleValue(item.best_g, multiplier))} ${unit}`;
+    return `${formatNumber(scaleValue(item.best_g as number, multiplier))} ${unit}`;
   }
   if (hasLow && hasHigh) {
-    const low = scaleValue(item.low_g, multiplier);
-    const high = scaleValue(item.high_g, multiplier);
+    const low = scaleValue(item.low_g as number, multiplier);
+    const high = scaleValue(item.high_g as number, multiplier);
     if (low === high) {
       return `${formatNumber(low)} ${unit}`;
     }
     return `${formatNumber(low)}–${formatNumber(high)} ${unit}`;
   }
   if (hasBest) {
-    return `${formatNumber(scaleValue(item.best_g, multiplier))} ${unit}`;
+    return `${formatNumber(scaleValue(item.best_g as number, multiplier))} ${unit}`;
   }
   if (hasLow) {
-    return `${formatNumber(scaleValue(item.low_g, multiplier))} ${unit}`;
+    return `${formatNumber(scaleValue(item.low_g as number, multiplier))} ${unit}`;
   }
   if (hasHigh) {
-    return `${formatNumber(scaleValue(item.high_g, multiplier))} ${unit}`;
+    return `${formatNumber(scaleValue(item.high_g as number, multiplier))} ${unit}`;
   }
   return "To taste";
 }

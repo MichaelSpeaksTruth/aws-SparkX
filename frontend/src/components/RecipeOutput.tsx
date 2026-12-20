@@ -14,7 +14,7 @@ import {
   formatNumber,
   formatPercent,
   formatRange,
-  formatWeight,
+  getAnchorDisplay,
   getOverallConfidence,
   getProvenanceLabel,
   getScaledRecipeJson,
@@ -91,16 +91,19 @@ function renderStepWithInlineHighlights(
   multiplier: ServingMultiplier,
   settleKey: string
 ): { inlineNode: React.ReactNode; unmatchedItems: FilledItem[] } {
-  if (!filledItems.length) {
+  const validItems = filledItems.filter(
+    (item): item is FilledItem => Boolean(item && typeof item.phrase === "string" && item.phrase.trim())
+  );
+  if (!validItems.length) {
     return { inlineNode: text, unmatchedItems: [] };
   }
 
   if (language !== "hinglish") {
-    return { inlineNode: text, unmatchedItems: filledItems };
+    return { inlineNode: text, unmatchedItems: validItems };
   }
 
   const matchedPhrases = new Set<string>();
-  const sorted = [...filledItems].sort((a, b) => b.phrase.length - a.phrase.length);
+  const sorted = [...validItems].sort((a, b) => b.phrase.length - a.phrase.length);
   const pattern = new RegExp(
     `(${sorted.map((item) => escapeRegExp(item.phrase)).join("|")})`,
     "gi"
@@ -116,7 +119,7 @@ function renderStepWithInlineHighlights(
     return renderInlinePill(match, multiplier, `p-${idx}`, settleKey);
   });
 
-  const unmatchedItems = filledItems.filter(
+  const unmatchedItems = validItems.filter(
     (item) => !matchedPhrases.has(item.phrase.toLowerCase())
   );
 
@@ -128,18 +131,22 @@ function findStepForIngredient(
   name: string,
   originalPhrase: string
 ): number | null {
+  const steps = Array.isArray(recipe?.steps) ? recipe.steps : [];
   const lowerPhrase = originalPhrase.toLowerCase();
   const lowerName = name.toLowerCase();
-  const match = recipe.steps.find((step) =>
-    step.filled_items.some(
+  const match = steps.find((step) =>
+    (Array.isArray(step?.filled_items) ? step.filled_items : []).some(
       (fi) =>
-        fi.phrase.toLowerCase() === lowerPhrase ||
-        fi.ingredient_name?.toLowerCase() === lowerName
+        fi?.phrase?.toLowerCase() === lowerPhrase ||
+        fi?.ingredient_name?.toLowerCase() === lowerName
     )
   );
   if (match) return match.step_number;
-  if (recipe.anchor.ingredient.toLowerCase() === lowerName && recipe.steps[0]) {
-    return recipe.steps[0].step_number;
+  if (
+    recipe?.anchor?.ingredient?.toLowerCase() === lowerName &&
+    steps[0]
+  ) {
+    return steps[0].step_number;
   }
   return null;
 }
@@ -348,13 +355,16 @@ export function RecipeOutput({
     );
   }
 
+  const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+  const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
   const overallConfidence = getOverallConfidence(recipe);
-  const flaggedCount = recipe.ingredients.filter((i) => i.flag_for_review).length;
-  const scaledAnchor = formatWeight(
-    scaleValue(recipe.anchor.weight_g, multiplier),
-    "g"
+  const flaggedCount = ingredients.filter((i) => Boolean(i?.flag_for_review)).length;
+  const anchorInfo = getAnchorDisplay(recipe.anchor, multiplier);
+  const scaledAnchor = anchorInfo?.weightLabel || "";
+  const dishTitle = recipe.dish?.trim() || "Untitled Recipe";
+  const stepsWithStats = steps.filter(
+    (s) => Array.isArray(s?.filled_items) && s.filled_items.length > 0
   );
-  const stepsWithStats = recipe.steps.filter((s) => s.filled_items.length > 0);
   const allStatsExpanded =
     stepsWithStats.length > 0 &&
     stepsWithStats.every((s) => Boolean(expandedSteps[s.step_number]));
@@ -400,7 +410,7 @@ export function RecipeOutput({
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl font-medium text-[#111312] tracking-tight">
-                  {recipe.dish}
+                  {dishTitle}
                 </h2>
                 {isDemoActive && (
                   <span className="rounded-[2px] border border-[#D8D3C9] bg-[#F3F1EC] px-1.5 py-0.5 text-[11px] font-medium text-[#4B4F4C]">
@@ -409,15 +419,19 @@ export function RecipeOutput({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4B4F4C]">
-                <span>
-                  Anchor:{" "}
-                  <strong className="font-mono font-medium text-[#111312] tabular-nums">
-                    {scaledAnchor} {recipe.anchor.ingredient}
-                  </strong>
-                </span>
-                <span aria-hidden="true" className="text-[#C5BEB2]">
-                  /
-                </span>
+                {anchorInfo && (
+                  <>
+                    <span>
+                      Anchor:{" "}
+                      <strong className="font-mono font-medium text-[#111312] tabular-nums">
+                        {anchorInfo.label}
+                      </strong>
+                    </span>
+                    <span aria-hidden="true" className="text-[#C5BEB2]">
+                      /
+                    </span>
+                  </>
+                )}
                 <span>
                   Avg confidence:{" "}
                   <strong className="font-mono font-medium text-[#16382C] tabular-nums">
@@ -495,13 +509,13 @@ export function RecipeOutput({
                 href="#steps-heading"
                 className="text-[#16382C] font-medium hover:text-[#9A6017] underline decoration-[#C5BEB2] underline-offset-4 transition-colors"
               >
-                Steps ({recipe.steps.length})
+                Steps ({steps.length})
               </a>
               <a
                 href="#ingredients-heading"
                 className="text-[#16382C] font-medium hover:text-[#9A6017] underline decoration-[#C5BEB2] underline-offset-4 transition-colors"
               >
-                Ingredients ({recipe.ingredients.length})
+                Ingredients ({ingredients.length})
               </a>
             </nav>
             {stepsWithStats.length > 0 && (
@@ -523,7 +537,7 @@ export function RecipeOutput({
               id="steps-heading"
               className="scroll-mt-16 text-sm font-medium text-[#111312]"
             >
-              Timestamped steps ({recipe.steps.length})
+              Timestamped steps ({steps.length})
             </h3>
             <span className="text-xs text-[#676B66]">
               {language === "hinglish"
@@ -535,24 +549,32 @@ export function RecipeOutput({
           </div>
 
           <ol className="flex flex-col divide-y divide-[#E4DFD6] border-t border-b border-[#D8D3C9]">
-            {recipe.steps.map((step) => {
+            {steps.map((step, stepIdx) => {
+              const filledItems = Array.isArray(step?.filled_items)
+                ? step.filled_items
+                : [];
+              const stepNumber =
+                typeof step?.step_number === "number" &&
+                Number.isFinite(step.step_number)
+                  ? step.step_number
+                  : stepIdx + 1;
               const text = getStepText(step, language);
               const { inlineNode, unmatchedItems } = renderStepWithInlineHighlights(
                 text,
-                step.filled_items,
+                filledItems,
                 language,
                 multiplier,
                 settleKey
               );
-              const hasFlagged = step.filled_items.some((i) => i.flag_for_review);
-              const hasDetails = step.filled_items.length > 0;
-              const isExpanded = Boolean(expandedSteps[step.step_number]);
-              const isSpotlighted = spotlightStep === step.step_number;
+              const hasFlagged = filledItems.some((i) => Boolean(i?.flag_for_review));
+              const hasDetails = filledItems.length > 0;
+              const isExpanded = Boolean(expandedSteps[stepNumber]);
+              const isSpotlighted = spotlightStep === stepNumber;
 
               return (
                 <li
-                  key={step.step_number}
-                  id={`recipe-step-${step.step_number}`}
+                  key={stepNumber}
+                  id={`recipe-step-${stepNumber}`}
                   className={`scroll-mt-20 py-3.5 sm:px-2 transition-colors duration-200 hover:bg-[#FAF9F6] ${
                     hasFlagged ? "border-l-2 border-l-[#7E1F20] pl-3 sm:pl-3" : ""
                   } ${isSpotlighted ? "step-spotlight" : ""}`}
@@ -561,17 +583,19 @@ export function RecipeOutput({
                     {/* Step & Timestamp */}
                     <div className="flex flex-col items-start gap-1 shrink-0 w-14 pt-0.5">
                       <span className="text-xs font-medium text-[#4B4F4C] tabular-nums">
-                        Step {step.step_number}
+                        Step {stepNumber}
                       </span>
-                      <span className="font-mono text-[11px] font-medium text-[#9A6017] tabular-nums">
-                        {step.timestamp}
-                      </span>
+                      {step?.timestamp && (
+                        <span className="font-mono text-[11px] font-medium text-[#9A6017] tabular-nums">
+                          {step.timestamp}
+                        </span>
+                      )}
                     </div>
 
                     {/* Step Content */}
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <p
-                        key={`${step.step_number}-${language}`}
+                        key={`${stepNumber}-${language}`}
                         className={`text-fade text-sm leading-relaxed text-[#111312] ${
                           language === "hindi" ? "text-[15px]" : ""
                         }`}
@@ -585,7 +609,7 @@ export function RecipeOutput({
                             renderInlinePill(
                               item,
                               multiplier,
-                              `u-${step.step_number}-${idx}`,
+                              `u-${stepNumber}-${idx}`,
                               settleKey
                             )
                           )}
@@ -593,7 +617,7 @@ export function RecipeOutput({
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        {step.visual_cue ? (
+                        {step?.visual_cue ? (
                           <p className="inline-flex items-start gap-1.5 text-xs text-[#4B4F4C]">
                             <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#16382C]" />
                             <span>
@@ -608,9 +632,9 @@ export function RecipeOutput({
                         {hasDetails && (
                           <button
                             type="button"
-                            onClick={() => toggleStep(step.step_number)}
+                            onClick={() => toggleStep(stepNumber)}
                             aria-expanded={isExpanded}
-                            aria-controls={`step-detail-${step.step_number}`}
+                            aria-controls={`step-detail-${stepNumber}`}
                             className="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 -mr-1.5 text-xs text-[#4B4F4C] hover:text-[#111312] hover:bg-[#EFEDE7] transition-colors cursor-pointer"
                           >
                             <span>{isExpanded ? "Hide stats" : "Stats"}</span>
@@ -626,14 +650,14 @@ export function RecipeOutput({
                       {/* Smooth CSS grid accordion for statistical provenance */}
                       {hasDetails && (
                         <div
-                          id={`step-detail-${step.step_number}`}
+                          id={`step-detail-${stepNumber}`}
                           data-open={isExpanded ? "true" : "false"}
                           aria-hidden={!isExpanded}
                           className="accordion-shell"
                         >
                           <div className="accordion-inner">
                             <div className="rounded-[3px] border border-[#D8D3C9] bg-[#F7F5F0] px-3 py-2 space-y-1.5">
-                              {step.filled_items.map((item, idx) => {
+                              {filledItems.map((item, idx) => {
                                 const provenance = getProvenanceLabel(item, multiplier);
                                 return (
                                   <div
@@ -662,9 +686,9 @@ export function RecipeOutput({
                                   </div>
                                 );
                               })}
-                              {step.filled_items.some((i) => i.review_note) && (
+                              {filledItems.some((i) => i.review_note) && (
                                 <p className="pt-1 border-t border-[#D8D3C9] text-[11px] text-[#7E1F20]">
-                                  {step.filled_items
+                                  {filledItems
                                     .filter((i) => i.review_note)
                                     .map(
                                       (i) =>
@@ -695,7 +719,7 @@ export function RecipeOutput({
               id="ingredients-heading"
               className="scroll-mt-16 text-sm font-medium text-[#111312]"
             >
-              Ingredients summary ({scaledAnchor} base)
+              Ingredients summary{scaledAnchor ? ` (${scaledAnchor} base)` : ""}
             </h3>
             <span className="text-xs text-[#676B66]">
               Click a row to jump to its step
@@ -724,23 +748,25 @@ export function RecipeOutput({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4DFD6]">
-                {recipe.ingredients.map((item) => {
-                  const flagged = item.flag_for_review;
+                {ingredients.map((item, ingIdx) => {
+                  const safeName = item?.name?.trim() || "Ingredient";
+                  const safePhrase = item?.original_phrase?.trim() || "";
+                  const flagged = Boolean(item?.flag_for_review);
                   const linkedStep = findStepForIngredient(
                     recipe,
-                    item.name,
-                    item.original_phrase
+                    safeName,
+                    safePhrase
                   );
                   const statsNote =
-                    item.is_fixed && item.stats_low_g != null && item.stats_high_g != null
-                      ? `stats ${formatNumber(scaleValue(item.stats_low_g, multiplier))}–${formatNumber(scaleValue(item.stats_high_g, multiplier))} ${item.unit}, n=${item.sample_size}`
-                      : item.stat_method && item.sample_size
+                    item?.is_fixed && item.stats_low_g != null && item.stats_high_g != null
+                      ? `stats ${formatNumber(scaleValue(item.stats_low_g, multiplier))}–${formatNumber(scaleValue(item.stats_high_g, multiplier))} ${item.unit || "g"}, n=${item.sample_size}`
+                      : item?.stat_method && item.sample_size
                         ? `${item.stat_method}, n=${item.sample_size}`
-                        : item.stat_method ?? null;
+                        : item?.stat_method ?? null;
 
                   return (
                     <tr
-                      key={`${item.name}-${item.original_phrase}`}
+                      key={`${safeName}-${safePhrase}-${ingIdx}`}
                       onClick={linkedStep ? () => jumpToStep(linkedStep) : undefined}
                       onKeyDown={
                         linkedStep
@@ -760,7 +786,7 @@ export function RecipeOutput({
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span className="font-medium text-[#111312]">
-                            {item.name}
+                            {safeName}
                           </span>
                           {flagged && (
                             <span className="inline-flex items-center rounded-[2px] border border-[#DEB5B2] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-medium text-[#7E1F20]">
@@ -770,7 +796,11 @@ export function RecipeOutput({
                         </div>
                       </td>
                       <td className="py-2.5 px-3 text-[#4B4F4C] whitespace-nowrap">
-                        <span className="text-[#111312]">&ldquo;{item.original_phrase}&rdquo;</span>
+                        {safePhrase ? (
+                          <span className="text-[#111312]">&ldquo;{safePhrase}&rdquo;</span>
+                        ) : (
+                          <span className="text-[#676B66]">-</span>
+                        )}
                         {statsNote && (
                           <span className="block font-mono text-[10px] text-[#676B66]">
                             {statsNote}

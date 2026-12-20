@@ -88,4 +88,5 @@ frontend/
 ## Notes
 
 - The built-in Gajar ka Halwa demo uses normalized 1 kg stats (`thoda sa ghee`, `doodh`, `andaaz se cheeni`, `chutki bhar elaichi`, `kaju`, `kishmish`).
+- Rendering and export helpers gracefully handle nullable or missing backend fields (`anchor: null`, missing `steps`/`ingredients`/`filled_items`, or unresolved numeric weights/confidence), omitting unavailable metadata or showing `Unresolved` / `N/A` instead of throwing or displaying `NaN`.
 - All transitions honor `prefers-reduced-motion: reduce`.

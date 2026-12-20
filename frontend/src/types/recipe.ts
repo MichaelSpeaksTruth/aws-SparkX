@@ -13,19 +13,19 @@ export type LanguageMode = "hinglish" | "english" | "hindi";
 export type ServingMultiplier = 0.5 | 1 | 1.5 | 2;
 
 export interface RecipeAnchor {
-  ingredient: string;
-  weight_g: number;
+  ingredient?: string | null;
+  weight_g?: number | null;
 }
 
 export interface RecipeIngredient {
   name: string;
-  original_phrase: string;
-  low_g: number;
-  best_g: number;
-  high_g: number;
-  unit: string;
-  confidence: number;
-  flag_for_review: boolean;
+  original_phrase?: string | null;
+  low_g?: number | null;
+  best_g?: number | null;
+  high_g?: number | null;
+  unit?: string | null;
+  confidence?: number | null;
+  flag_for_review?: boolean | null;
   stat_method?: string;
   sample_size?: number;
   is_fixed?: boolean;
@@ -36,12 +36,12 @@ export interface RecipeIngredient {
 
 export interface FilledItem {
   phrase: string;
-  low_g: number;
-  best_g: number;
-  high_g: number;
-  unit: string;
-  confidence: number;
-  flag_for_review: boolean;
+  low_g?: number | null;
+  best_g?: number | null;
+  high_g?: number | null;
+  unit?: string | null;
+  confidence?: number | null;
+  flag_for_review?: boolean | null;
   ingredient_name?: string;
   stat_method?: string;
   sample_size?: number;
@@ -53,21 +53,21 @@ export interface FilledItem {
 
 export interface RecipeStep {
   step_number: number;
-  timestamp: string;
-  text_hinglish: string;
-  text_english: string;
-  text_hindi: string;
-  visual_cue: string | null;
-  filled_items: FilledItem[];
+  timestamp?: string | null;
+  text_hinglish?: string | null;
+  text_english?: string | null;
+  text_hindi?: string | null;
+  visual_cue?: string | null;
+  filled_items?: FilledItem[] | null;
 }
 
 export interface RecipeResponse {
   jobId: string;
   status: RecipeStatus;
-  dish: string;
-  anchor: RecipeAnchor;
-  ingredients: RecipeIngredient[];
-  steps: RecipeStep[];
+  dish?: string | null;
+  anchor?: RecipeAnchor | null;
+  ingredients?: RecipeIngredient[] | null;
+  steps?: RecipeStep[] | null;
   error?: string;
 }
 
