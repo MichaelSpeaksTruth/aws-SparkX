@@ -551,7 +551,10 @@ export function RecipeOutput({
           <ol className="flex flex-col divide-y divide-[#E4DFD6] border-t border-b border-[#D8D3C9]">
             {steps.map((step, stepIdx) => {
               const filledItems = Array.isArray(step?.filled_items)
-                ? step.filled_items
+                ? step.filled_items.filter(
+                    (fi): fi is FilledItem =>
+                      Boolean(fi && typeof fi === "object")
+                  )
                 : [];
               const stepNumber =
                 typeof step?.step_number === "number" &&
@@ -661,12 +664,12 @@ export function RecipeOutput({
                                 const provenance = getProvenanceLabel(item, multiplier);
                                 return (
                                   <div
-                                    key={`${item.phrase}-${idx}`}
+                                    key={`${item?.phrase ?? "item"}-${idx}`}
                                     className="flex flex-wrap items-center justify-between gap-2 text-xs"
                                   >
                                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                                       <span className="font-medium text-[#111312]">
-                                        &ldquo;{item.phrase}&rdquo;
+                                        &ldquo;{item?.phrase ?? ""}&rdquo;
                                       </span>
                                       <span className="font-mono font-medium text-[#9A6017] tabular-nums">
                                         {formatRange(item, multiplier)} | best:{" "}
@@ -680,19 +683,19 @@ export function RecipeOutput({
                                         </span>
                                       )}
                                       <span className="font-mono text-[11px] font-medium tabular-nums text-[#16382C]">
-                                        {formatPercent(item.confidence)}
+                                        {formatPercent(item?.confidence)}
                                       </span>
                                     </div>
                                   </div>
                                 );
                               })}
-                              {filledItems.some((i) => i.review_note) && (
+                              {filledItems.some((i) => i?.review_note) && (
                                 <p className="pt-1 border-t border-[#D8D3C9] text-[11px] text-[#7E1F20]">
                                   {filledItems
-                                    .filter((i) => i.review_note)
+                                    .filter((i) => i?.review_note)
                                     .map(
                                       (i) =>
-                                        `${i.ingredient_name ?? i.phrase}: ${i.review_note}`
+                                        `${i?.ingredient_name ?? i?.phrase ?? "Item"}: ${i?.review_note}`
                                     )
                                     .join(" · ")}
                                 </p>
@@ -818,7 +821,7 @@ export function RecipeOutput({
                           flagged ? "text-[#7E1F20]" : "text-[#16382C]"
                         }`}
                       >
-                        {formatPercent(item.confidence)}
+                        {formatPercent(item?.confidence)}
                       </td>
                     </tr>
                   );

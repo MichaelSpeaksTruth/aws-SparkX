@@ -70,9 +70,16 @@ export function RecipePrintCard({
           </thead>
           <tbody>
             {ingredients.map((item, idx) => {
-              const name = item.name?.trim() || "Ingredient";
+              if (!item || typeof item !== "object") return null;
+              const name =
+                typeof item.name === "string" && item.name.trim()
+                  ? item.name.trim()
+                  : "Ingredient";
               const rangeText = formatScaledRangeSafe(item, multiplier);
-              const originalPhrase = item.original_phrase?.trim() || "";
+              const originalPhrase =
+                typeof item.original_phrase === "string"
+                  ? item.original_phrase.trim()
+                  : "";
               const note = item.is_fixed
                 ? originalPhrase
                   ? `"${originalPhrase}" (fixed pinch)`
@@ -98,6 +105,7 @@ export function RecipePrintCard({
         <h2 className="print-section-title">Cooking Steps</h2>
         <ol className="print-steps">
           {steps.map((step, idx) => {
+            if (!step || typeof step !== "object") return null;
             const text = getStepText(step, language)?.trim() || "";
             if (!text) return null;
             const num =

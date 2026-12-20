@@ -103,10 +103,20 @@ export function getOverallConfidence(recipe: RecipeResponse): number {
   return sum / valid.length;
 }
 
+export function formatTimestampSec(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export function getStepText(step: RecipeStep, language: LanguageMode): string {
-  const hinglish = step?.text_hinglish?.trim() || "";
-  const english = step?.text_english?.trim() || "";
-  const hindi = step?.text_hindi?.trim() || "";
+  const hinglish =
+    typeof step?.text_hinglish === "string" ? step.text_hinglish.trim() : "";
+  const english =
+    typeof step?.text_english === "string" ? step.text_english.trim() : "";
+  const hindi =
+    typeof step?.text_hindi === "string" ? step.text_hindi.trim() : "";
   if (language === "english") return english || hinglish || hindi;
   if (language === "hindi") return hindi || hinglish || english;
   return hinglish || english || hindi;
@@ -117,7 +127,8 @@ export function getAnchorDisplay(
   multiplier: ServingMultiplier
 ): { label: string; weightLabel: string; ingredient: string } | null {
   if (!anchor) return null;
-  const ingredient = anchor.ingredient?.trim() || "";
+  const ingredient =
+    typeof anchor.ingredient === "string" ? anchor.ingredient.trim() : "";
   const hasWeight = isFiniteNum(anchor.weight_g);
   if (!hasWeight && !ingredient) return null;
   const weightLabel = hasWeight
@@ -137,6 +148,9 @@ export function getScaledRecipeJson(
     ? {
         ...recipe.anchor,
         weight_g: scaleNullable(recipe.anchor.weight_g, multiplier),
+        ...(isFiniteNum(recipe.anchor.grams)
+          ? { grams: scaleValue(recipe.anchor.grams, multiplier) }
+          : {}),
       }
     : null;
 
@@ -144,23 +158,37 @@ export function getScaledRecipeJson(
     ...recipe,
     serving_multiplier: multiplier,
     anchor,
-    ingredients: ingredients.map((item) => ({
-      ...item,
-      low_g: scaleNullable(item?.low_g, multiplier),
-      best_g: scaleNullable(item?.best_g, multiplier),
-      high_g: scaleNullable(item?.high_g, multiplier),
-    })),
-    steps: steps.map((step) => ({
-      ...step,
-      filled_items: (Array.isArray(step?.filled_items) ? step.filled_items : []).map(
-        (fi) => ({
-          ...fi,
-          low_g: scaleNullable(fi?.low_g, multiplier),
-          best_g: scaleNullable(fi?.best_g, multiplier),
-          high_g: scaleNullable(fi?.high_g, multiplier),
-        })
-      ),
-    })),
+    ingredients: ingredients
+      .filter((item): item is RecipeIngredient => Boolean(item && typeof item === "object"))
+      .map((item) => ({
+        ...item,
+        low_g: scaleNullable(item?.low_g, multiplier),
+        best_g: scaleNullable(item?.best_g, multiplier),
+        high_g: scaleNullable(item?.high_g, multiplier),
+        ...(item?.grams && typeof item.grams === "object"
+          ? {
+              grams: {
+                ...item.grams,
+                low: scaleNullable(item.grams.low, multiplier),
+                mid: scaleNullable(item.grams.mid, multiplier),
+                high: scaleNullable(item.grams.high, multiplier),
+              },
+            }
+          : {}),
+      })),
+    steps: steps
+      .filter((step): step is RecipeStep => Boolean(step && typeof step === "object"))
+      .map((step) => ({
+        ...step,
+        filled_items: (Array.isArray(step?.filled_items) ? step.filled_items : [])
+          .filter((fi): fi is FilledItem => Boolean(fi && typeof fi === "object"))
+          .map((fi) => ({
+            ...fi,
+            low_g: scaleNullable(fi?.low_g, multiplier),
+            best_g: scaleNullable(fi?.best_g, multiplier),
+            high_g: scaleNullable(fi?.high_g, multiplier),
+          })),
+      })),
   };
 }
 

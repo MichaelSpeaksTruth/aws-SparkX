@@ -1,5 +1,132 @@
-import type { RecipeResponse, UploadUrlResponse } from "@/types/recipe";
-import { inferContentType } from "@/lib/format";
+import type {
+  FilledItem,
+  RecipeAnchor,
+  RecipeIngredient,
+  RecipeResponse,
+  RecipeStatus,
+  RecipeStep,
+  UploadUrlResponse,
+} from "@/types/recipe";
+import { formatTimestampSec, inferContentType } from "@/lib/format";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export function normalizeRecipeResponse(raw: unknown): RecipeResponse {
+  if (!isRecord(raw)) {
+    return {
+      jobId: "",
+      status: "FAILED",
+      dish: null,
+      anchor: null,
+      ingredients: [],
+      steps: [],
+    };
+  }
+
+  let anchor: RecipeAnchor | null = null;
+  if (isRecord(raw.anchor)) {
+    const rawAnchor = raw.anchor;
+    anchor = {
+      ...(rawAnchor as RecipeAnchor),
+      ingredient:
+        typeof rawAnchor.ingredient === "string" ? rawAnchor.ingredient : null,
+      weight_g:
+        toFiniteNumber(rawAnchor.weight_g) ??
+        toFiniteNumber(rawAnchor.grams) ??
+        null,
+    };
+  }
+
+  const ingredients: RecipeIngredient[] = Array.isArray(raw.ingredients)
+    ? raw.ingredients.filter(isRecord).map((item) => {
+        const grams = isRecord(item.grams) ? item.grams : null;
+        const rawPhrase =
+          typeof item.original_phrase === "string" &&
+          item.original_phrase.trim().length > 0
+            ? item.original_phrase
+            : typeof item.cook_said === "string"
+              ? item.cook_said
+              : "";
+        const rawName =
+          typeof item.name === "string" && item.name.trim().length > 0
+            ? item.name
+            : typeof item.display === "string" && item.display.trim().length > 0
+              ? item.display
+              : "Ingredient";
+
+        return {
+          ...(item as unknown as RecipeIngredient),
+          name: rawName,
+          original_phrase: rawPhrase,
+          low_g:
+            toFiniteNumber(item.low_g) ?? toFiniteNumber(grams?.low) ?? null,
+          best_g:
+            toFiniteNumber(item.best_g) ?? toFiniteNumber(grams?.mid) ?? null,
+          high_g:
+            toFiniteNumber(item.high_g) ?? toFiniteNumber(grams?.high) ?? null,
+          confidence: toFiniteNumber(item.confidence),
+          flag_for_review: Boolean(
+            item.flag_for_review ?? item.flag_for_user ?? false
+          ),
+        };
+      })
+    : [];
+
+  const steps: RecipeStep[] = Array.isArray(raw.steps)
+    ? raw.steps.filter(isRecord).map((step, index) => {
+        const timestampSec = toFiniteNumber(step.timestamp_sec);
+        const timestamp =
+          typeof step.timestamp === "string" && step.timestamp.trim().length > 0
+            ? step.timestamp
+            : timestampSec !== null
+              ? formatTimestampSec(timestampSec)
+              : null;
+        const textHinglish =
+          typeof step.text_hinglish === "string" &&
+          step.text_hinglish.trim().length > 0
+            ? step.text_hinglish
+            : typeof step.text === "string"
+              ? step.text
+              : "";
+        const filledItems = Array.isArray(step.filled_items)
+          ? (step.filled_items.filter(isRecord) as unknown as FilledItem[])
+          : [];
+
+        return {
+          ...(step as unknown as RecipeStep),
+          step_number:
+            toFiniteNumber(step.step_number) ??
+            toFiniteNumber(step.order) ??
+            index + 1,
+          timestamp,
+          text_hinglish: textHinglish,
+          text_english:
+            typeof step.text_english === "string" ? step.text_english : "",
+          text_hindi:
+            typeof step.text_hindi === "string" ? step.text_hindi : "",
+          filled_items: filledItems,
+        };
+      })
+    : [];
+
+  return {
+    ...(raw as unknown as RecipeResponse),
+    jobId: typeof raw.jobId === "string" ? raw.jobId : "",
+    status: (typeof raw.status === "string"
+      ? raw.status
+      : "FAILED") as RecipeStatus,
+    dish: typeof raw.dish === "string" ? raw.dish : null,
+    anchor,
+    ingredients,
+    steps,
+  };
+}
 
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL ??
@@ -41,8 +168,8 @@ export async function requestUploadUrl(file: File): Promise<UploadUrlResponse> {
     );
   }
 
-  const data = (await res.json()) as Partial<UploadUrlResponse>;
-  if (!data.jobId || !data.uploadUrl) {
+  const data = (await res.json()) as Partial<UploadUrlResponse> | null;
+  if (!data || !data.jobId || !data.uploadUrl) {
     throw new Error("Upload URL response was missing jobId or uploadUrl.");
   }
 
@@ -88,5 +215,6 @@ export async function fetchRecipeJob(jobId: string): Promise<RecipeResponse> {
     );
   }
 
-  return (await res.json()) as RecipeResponse;
+  const raw: unknown = await res.json();
+  return normalizeRecipeResponse(raw);
 }

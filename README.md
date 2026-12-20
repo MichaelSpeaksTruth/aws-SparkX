@@ -243,11 +243,11 @@ aws-SparkX/
         ├── data/
         │   └── demoRecipe.ts               Built-in 1 kg Gajar ka Halwa sample recipe and stage definitions.
         ├── lib/
-        │   ├── api.ts                      Client helpers for POST /upload-url, S3 PUT, and GET /recipe/:jobId.
-        │   ├── format.ts                   Null-safe scaling, weight formatting, provenance, and JSON export helpers.
-        │   └── formatRecipeExport.ts       Plain-text shopping list and WhatsApp share URL builders.
+        │   ├── api.ts                      Presigned upload, polling client, and normalizeRecipeResponse() schema adapter.
+        │   ├── format.ts                   Null-safe scaling, MM:SS timestamps, weight formatting, provenance, and JSON export.
+        │   └── formatRecipeExport.ts       Null-safe plain-text shopping list and WhatsApp share URL builders.
         └── types/
-            └── recipe.ts                   Nullable/optional TypeScript interfaces for API responses.
+            └── recipe.ts                   TypeScript interfaces for both ComposeAgent and legacy/demo schemas.
 ```
 
 Note: `data_cleaning/` currently has tracked `.pyc` files under `__pycache__/` from earlier commits. Add no new bytecode files to commits; `.gitignore` already excludes them.
@@ -349,8 +349,8 @@ This module builds statistical reference tables from raw sweet recipe CSVs and p
 The frontend is a Next.js 15 App Router application deployed to AWS Amplify using `output: "standalone"` for OpenNext compatibility.
 
 - **Upload and duration guard (`UploadPanel.tsx`):** Accepts `.mp4`, `.webm`, `.mp3`, `.wav`, and `.m4a` files up to 25 minutes (1500 seconds), verified locally via an off-DOM media metadata probe before upload. Shows a native preview and a 6-stage progress rail (`UPLOADED`, `TRANSCRIBING`, `DETECTING`, `IMPUTING`, `SAMPLING_FRAMES`, `COMPOSING`).
-- **API client (`src/lib/api.ts`):** Calls `POST {NEXT_PUBLIC_API_URL}/upload-url`, uploads media directly to S3 with `PUT uploadUrl`, and polls `GET {NEXT_PUBLIC_API_URL}/recipe/{jobId}` every 3 seconds until status is `COMPLETED` or `FAILED`.
-- **Null-safe rendering (`src/types/recipe.ts`, `src/lib/format.ts`, `RecipeOutput.tsx`):** Treats `anchor` as nullable (`RecipeAnchor | null`), numeric weights and confidence values as nullable/optional, and `steps`, `ingredients`, and `filled_items` as optional arrays guarded with `Array.isArray()`. Displays `Unresolved`, `N/A`, or `-` instead of throwing runtime errors.
+- **API client and schema normalization (`src/lib/api.ts`):** Calls `POST {NEXT_PUBLIC_API_URL}/upload-url` (with null-response guard), uploads media directly to S3 with `PUT uploadUrl`, and polls `GET {NEXT_PUBLIC_API_URL}/recipe/{jobId}` every 3 seconds until status is `COMPLETED` or `FAILED`. Runs `normalizeRecipeResponse()` on every API response to map live `andaaz-compose-agent` fields (`anchor.grams`, `ingredients[].grams.{low,mid,high}`, `cook_said`, `flag_for_user`, `steps[].{order,timestamp_sec,text}`) into the UI shape while preserving legacy/demo fields.
+- **Null-safe rendering (`src/types/recipe.ts`, `src/lib/format.ts`, `RecipeOutput.tsx`, `RecipePrintCard.tsx`, `formatRecipeExport.ts`):** Supports both schemas, treats `anchor` as nullable (`RecipeAnchor | null`), filters null/undefined entries out of `ingredients`, `steps`, and `filled_items`, formats `timestamp_sec` as `MM:SS`, and scales both normalized (`weight_g`, `low_g`, `best_g`, `high_g`) and raw `grams` fields in `getScaledRecipeJson()`. Displays `Unresolved`, `N/A`, or `-` instead of throwing runtime errors.
 - **Controls and exports:** Provides Hinglish, English, and Hindi view toggle, serving-size multiplier (`0.5x`, `1x`, `1.5x`, `2x`), expandable statistical provenance, plain-text shopping list copy, WhatsApp share link, raw JSON modal, and PDF print layout via `RecipePrintCard.tsx`.
 
 ## Contributors and Module Ownership
@@ -594,7 +594,7 @@ The following Amazon States Language (ASL) snippet defines the `ComposeAgent` an
 
 ## Operational Notes and Known Limitations
 
-- **Schema mismatch between `ComposeAgent` and the frontend:** `ComposeAgent` emits `grams: {low, mid, high}`, `flag_for_user`, `anchor.grams`, and `steps[].text`, while `frontend/src/types/recipe.ts` expects `low_g`, `best_g`, `high_g`, `anchor.weight_g`, `text_hinglish`, `text_english`, and `text_hindi`. This mismatch caused `aws-sparkx.amplify.app` to throw `Cannot read properties of null (reading 'weight_g')` and `Cannot read properties of undefined (reading 'map')` before the null-safety patch was deployed.
+- **Schema normalization between `ComposeAgent` and the frontend (resolved for weights/ingredients/steps):** `normalizeRecipeResponse()` in `frontend/src/lib/api.ts` maps live `ComposeAgent` fields (`anchor.grams`, `grams: {low, mid, high}`, `cook_said`, `flag_for_user`, `steps[].order`, `steps[].timestamp_sec`, `steps[].text`) into the UI shape (`anchor.weight_g`, `low_g`, `best_g`, `high_g`, `original_phrase`, `flag_for_review`, `step_number`, `timestamp`, `text_hinglish`) while preserving legacy/demo payloads and filtering null/undefined array entries. Note: `dish` is currently kept only when it is a string (whereas the documented `ComposeAgent` JSON example emits `dish: { name, family, confidence }` alongside a string `title`), so dish title mapping is a follow-up if live payloads send an object for `dish`.
 - **Default 500.0 g anchor fallback:** In the deployed `andaaz-impute` Lambda, missing or non-positive `anchor.quantity_g` values fall back to `500.0` g so jobs complete without failing on videos that omit a starting weight. In the repository copy (`data_cleaning/src/lambda_impute/handler.py`), Contract C still raises `ValueError` when `anchor.quantity_g <= 0`, while the NLP `ml_request` path leaves range items `unresolved` when `anchor` is null or non-positive.
 - **Regex fallback on invalid Bedrock model ID:** If `BEDROCK_MODEL_ID` is invalid, missing access, or returns malformed output, `DetectAgent` logs a warning and falls back to deterministic regex extraction (`build_ml_request`).
 - **200 KB Step Functions payload limit:** Both `detect_handler.py` and `compose_handler.py` reject serialized payloads at or above `200000` bytes to stay under the Step Functions state size limit (256 KB).
